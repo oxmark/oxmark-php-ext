@@ -9,6 +9,33 @@ function expectContains(string $html, string $expected): void
     }
 }
 
+function expectNotContains(string $html, string $unexpected): void
+{
+    if (str_contains($html, $unexpected)) {
+        throw new RuntimeException("Unexpected HTML fragment {$unexpected}\nActual HTML:\n{$html}");
+    }
+}
+
+function expectLoads(array $actual, array $expected): void
+{
+    sort($actual);
+    sort($expected);
+    if ($actual !== $expected) {
+        throw new RuntimeException('Expected loader calls [' . implode(', ', $expected)
+            . '] but received [' . implode(', ', $actual) . ']');
+    }
+}
+
+function expectValueError(callable $render, string $description): void
+{
+    try {
+        $render();
+    } catch (ValueError) {
+        return;
+    }
+    throw new RuntimeException("Expected ValueError for {$description}");
+}
+
 $comark = oxmark_to_html(<<<'MARKDOWN'
 ::alert{type="info"}
 Be **careful**.
@@ -17,43 +44,13 @@ MARKDOWN);
 expectContains($comark, '<alert type="info">Be <strong>careful</strong>.</alert>');
 echo "PASS Comark\n";
 
-$shiki = oxmark_to_html(<<<'MARKDOWN'
-```ts
-const user: string = "Ada";
-```
-MARKDOWN);
-expectContains($shiki, 'class="shiki shiki-themes github-light github-dark');
-expectContains($shiki, '<span style="color:#D73A49;--shiki-dark:#F97583">const</span>');
-echo "PASS Shiki\n";
-
-$htmlMarkdown = <<<'MARKDOWN'
-```html[example.html]{1}
-<style>a { color: red }</style>
-<script>let a = 1 < 2</script>
-```
-MARKDOWN;
-$html = oxmark_to_html($htmlMarkdown);
-expectContains($html, 'data-language="html" data-filename="example.html" data-highlights="[1]"');
-expectContains($html, '<span class="line highlight" style="display: inline-block">');
-expectContains($html, '<span style="color:#005CC5;--shiki-dark:#79B8FF">color</span>');
-expectContains($html, '<span style="color:#D73A49;--shiki-dark:#F97583">let</span>');
-
-$rust = oxmark_to_html('> Run `fn main() {}`{language=rs}.');
-expectContains($rust, '<blockquote>');
-expectContains($rust, '<code language="rs" class="shiki shiki-themes github-light github-dark dark:github-dark">');
-expectContains($rust, '<span style="color:#D73A49;--shiki-dark:#F97583">fn</span>');
-
-if (oxmark_to_html($htmlMarkdown) !== $html) {
-    throw new RuntimeException('Expected HTML highlighting to stay identical across renders');
-}
-echo "PASS lazy highlighting\n";
-
-$mermaid = oxmark_to_html(<<<'MARKDOWN'
+$mermaidMarkdown = <<<'MARKDOWN'
 ```mermaid
 flowchart LR
   A[Start] --> B{Done?}
 ```
-MARKDOWN);
+MARKDOWN;
+$mermaid = oxmark_to_html($mermaidMarkdown);
 expectContains($mermaid, '<div class="mermaid"');
 expectContains($mermaid, '<svg ');
 expectContains($mermaid, '>Start<');
@@ -61,9 +58,167 @@ expectContains($mermaid, '>Done?<');
 expectContains($mermaid, '</svg></div>');
 echo "PASS Mermaid\n";
 
-try {
-    oxmark_to_html("\xFF");
-    throw new RuntimeException('Expected invalid UTF-8 to throw ValueError');
-} catch (ValueError) {
-    echo "PASS invalid UTF-8\n";
+expectValueError(static fn () => oxmark_to_html("\xFF"), 'invalid UTF-8');
+echo "PASS invalid UTF-8\n";
+
+$typescriptMarkdown = <<<'MARKDOWN'
+```ts
+const user: string = "Ada";
+```
+MARKDOWN;
+$plain = oxmark_to_html($typescriptMarkdown);
+expectContains($plain, 'data-language="ts"');
+expectContains($plain, 'const user: string');
+expectNotContains($plain, 'class="shiki');
+echo "PASS no-catalog rendering\n";
+
+$fixtureDirectory = __DIR__ . '/../../oxlight/tests/fixtures/langs';
+$catalog = [];
+foreach (['css', 'html', 'javascript', 'rust', 'typescript'] as $id) {
+    $catalog[$id] = ['sha256' => hash_file('sha256', "{$fixtureDirectory}/{$id}.json")];
 }
+$catalog['typescript']['aliases'] = ['ts', 'mts'];
+$catalog['rust']['aliases'] = ['rs'];
+
+$loaded = [];
+$loadFixture = static function (string $id) use ($fixtureDirectory, &$loaded): string {
+    $loaded[] = $id;
+    return file_get_contents("{$fixtureDirectory}/{$id}.json");
+};
+$unexpectedLoader = static function (string $id): never {
+    throw new RuntimeException("Unexpected loader call for {$id}");
+};
+
+$unknown = oxmark_to_html("```unregistered\n<tag>\n```", $catalog, $loadFixture);
+expectContains($unknown, '&lt;tag&gt;');
+expectNotContains($unknown, 'shiki-themes');
+oxmark_to_html('Plain Markdown and `inline code`.', $catalog, $loadFixture);
+oxmark_to_html($mermaidMarkdown, $catalog, $loadFixture);
+expectLoads($loaded, []);
+
+$shiki = oxmark_to_html($typescriptMarkdown, $catalog, $loadFixture);
+expectContains($shiki, 'class="shiki shiki-themes github-light github-dark');
+expectContains($shiki, '<span style="color:#D73A49;--shiki-dark:#F97583">const</span>');
+expectLoads($loaded, ['typescript']);
+
+$anotherAlias = oxmark_to_html(
+    markdown: str_replace('```ts', '```mts', $typescriptMarkdown),
+    catalog: array_reverse($catalog, true),
+    load_grammar: $unexpectedLoader,
+);
+expectContains($anotherAlias, '<span style="color:#D73A49;--shiki-dark:#F97583">const</span>');
+$omittedAlias = oxmark_to_html(str_replace('```ts', '```cts', $typescriptMarkdown), $catalog, $unexpectedLoader);
+expectNotContains($omittedAlias, 'shiki-themes');
+
+$htmlMarkdown = <<<'MARKDOWN'
+```html[example.html]{1}
+<style>a { color: red }</style>
+<script>let a = 1 < 2</script>
+```
+MARKDOWN;
+$html = oxmark_to_html($htmlMarkdown, $catalog, $loadFixture);
+expectContains($html, 'data-language="html" data-filename="example.html" data-highlights="[1]"');
+expectContains($html, '<span class="line highlight" style="display: inline-block">');
+expectContains($html, '<span style="color:#005CC5;--shiki-dark:#79B8FF">color</span>');
+expectContains($html, '<span style="color:#D73A49;--shiki-dark:#F97583">let</span>');
+expectLoads($loaded, ['css', 'html', 'javascript', 'typescript']);
+
+$rust = oxmark_to_html('> Run `fn main() {}`{language=rs}.', $catalog, $loadFixture);
+expectContains($rust, '<blockquote>');
+expectContains($rust, '<code language="rs" class="shiki shiki-themes github-light github-dark dark:github-dark">');
+expectContains($rust, '<span style="color:#D73A49;--shiki-dark:#F97583">fn</span>');
+expectLoads($loaded, ['css', 'html', 'javascript', 'rust', 'typescript']);
+
+if (oxmark_to_html($htmlMarkdown, $catalog, $unexpectedLoader) !== $html) {
+    throw new RuntimeException('Expected HTML highlighting to stay identical across renders');
+}
+echo "PASS lazy catalog highlighting\n";
+
+$synthetic = [
+    'catalog-root' => '{"name":"catalog-root","scopeName":"source.catalogroot","patterns":[{"include":"source.catalogmiddle"}]}',
+    'catalog-middle' => '{"name":"catalog-middle","scopeName":"source.catalogmiddle","embeddedLangs":["catalog-leaf"],"patterns":[{"include":"source.catalogleaf"}]}',
+    'catalog-leaf' => '{"name":"catalog-leaf","scopeName":"source.catalogleaf","patterns":[{"match":"wake","name":"keyword.control.catalogleaf"}]}',
+];
+$externalCatalog = [];
+foreach ($synthetic as $id => $json) {
+    $externalCatalog[$id] = ['sha256' => hash('sha256', $json)];
+}
+$externalCatalog['catalog-root']['aliases'] = ['catalog-demo'];
+$externalCatalog['catalog-root']['dependencies'] = ['catalog-middle'];
+
+$externalMarkdown = "```catalog-demo\nwake sleep\n```";
+$wake = '<span style="color:#D73A49;--shiki-dark:#F97583">wake</span>';
+$sleep = '<span style="color:#D73A49;--shiki-dark:#F97583">sleep</span>';
+$loaded = [];
+$first = oxmark_to_html($externalMarkdown, $externalCatalog, static function (string $id) use ($synthetic, &$loaded): string {
+    $loaded[] = $id;
+    return $synthetic[$id];
+});
+expectContains($first, $wake);
+expectNotContains($first, $sleep);
+expectLoads($loaded, ['catalog-root', 'catalog-middle', 'catalog-leaf']);
+
+$alternateGrammars = $synthetic;
+$alternateGrammars['catalog-leaf'] = str_replace('wake', 'sleep', $synthetic['catalog-leaf']);
+$alternateCatalog = $externalCatalog;
+$alternateCatalog['catalog-leaf']['sha256'] = hash('sha256', $alternateGrammars['catalog-leaf']);
+$failure = new RuntimeException('Synthetic grammar temporarily unavailable');
+try {
+    oxmark_to_html($externalMarkdown, $alternateCatalog, static function (string $id) use ($alternateGrammars, $failure): string {
+        if ($id === 'catalog-leaf') {
+            throw $failure;
+        }
+        return $alternateGrammars[$id];
+    });
+    throw new RuntimeException('Expected the loader exception to propagate');
+} catch (RuntimeException $error) {
+    if ($error !== $failure) {
+        throw $error;
+    }
+}
+
+$alternate = oxmark_to_html($externalMarkdown, $alternateCatalog, static function (string $id) use ($alternateGrammars, $alternateCatalog, $unexpectedLoader): string {
+    if ($id === 'catalog-leaf') {
+        expectContains(oxmark_to_html('Reentrant **Markdown**.', $alternateCatalog, $unexpectedLoader), '<strong>Markdown</strong>');
+    }
+    return $alternateGrammars[$id];
+});
+expectContains($alternate, $sleep);
+expectNotContains($alternate, $wake);
+expectContains(oxmark_to_html($externalMarkdown, $externalCatalog, $unexpectedLoader), $wake);
+expectContains(oxmark_to_html($externalMarkdown, $alternateCatalog, $unexpectedLoader), $sleep);
+
+expectValueError(static fn () => oxmark_to_html('Plain Markdown.', $catalog), 'a catalog without a loader');
+expectValueError(static fn () => oxmark_to_html('Plain Markdown.', null, $unexpectedLoader), 'a loader without a catalog');
+expectValueError(static fn () => oxmark_to_html('Plain Markdown.', ['typescript' => []], $unexpectedLoader), 'missing SHA-256');
+
+$wrongDigest = $alternateCatalog;
+$wrongDigest['catalog-leaf']['sha256'] = str_repeat('0', 64);
+$loadSynthetic = static fn (string $id): string => $synthetic[$id];
+expectValueError(static fn () => oxmark_to_html($externalMarkdown, $wrongDigest, $loadSynthetic), 'incorrect grammar SHA-256');
+$missingDependency = $externalCatalog;
+unset($missingDependency['catalog-leaf']);
+expectValueError(static fn () => oxmark_to_html($externalMarkdown, $missingDependency, $loadSynthetic), 'missing embedded dependency');
+$reservedAlias = $externalCatalog;
+$reservedAlias['catalog-root']['aliases'][] = 'text';
+expectValueError(static fn () => oxmark_to_html($externalMarkdown, $reservedAlias, $loadSynthetic), 'reserved text alias');
+
+$shadow = str_replace('catalog-leaf', 'catalog-shadow', $alternateGrammars['catalog-leaf']);
+$collisionCatalog = $externalCatalog;
+$collisionCatalog['catalog-shadow'] = ['sha256' => hash('sha256', $shadow)];
+$loadCollision = static fn (string $id): string => $id === 'catalog-shadow' ? $shadow : $synthetic[$id];
+expectContains(oxmark_to_html($externalMarkdown, $collisionCatalog, $loadCollision), $wake);
+expectValueError(
+    static fn () => oxmark_to_html("```catalog-shadow\nsleep\n```", $collisionCatalog, $loadCollision),
+    'duplicate TextMate scope',
+);
+expectContains(oxmark_to_html($externalMarkdown, $collisionCatalog, $unexpectedLoader), $wake);
+
+$mermaidGrammar = str_replace(['catalog-leaf', 'catalogleaf'], 'mermaid', $synthetic['catalog-leaf']);
+$mermaidCatalog = ['mermaid' => ['sha256' => hash('sha256', $mermaidGrammar)]];
+expectContains(oxmark_to_html($mermaidMarkdown, $mermaidCatalog, $unexpectedLoader), '<svg ');
+$malformedDiagram = "```mermaid\nwake\n```";
+$highlightedFallback = oxmark_to_html($malformedDiagram, $mermaidCatalog, static fn (string $id): string => $mermaidGrammar);
+expectContains($highlightedFallback, $wake);
+expectContains(oxmark_to_html($malformedDiagram, $mermaidCatalog, $unexpectedLoader), $wake);
+echo "PASS catalog isolation and retry\n";

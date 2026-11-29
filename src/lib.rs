@@ -1,25 +1,48 @@
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::PoisonError;
 
 use ext_php_rs::binary_slice::BinarySlice;
 use ext_php_rs::prelude::*;
+use ext_php_rs::types::ZendHashTable;
 use ext_php_rs::zend::ce::value_error;
 use oxmark::oxmaid::RenderOptions;
 use oxmark::{Highlight, HtmlOptions, Mermaid};
 
+mod catalog;
 mod highlighter;
 mod required_languages;
 
 static DOCUMENT_ID: AtomicU64 = AtomicU64::new(0);
 
-/// Renders UTF-8 Comark Markdown with syntax highlighting and inline Mermaid SVG.
+fn argument_error(message: impl Into<String>) -> PhpException {
+    PhpException::new(message.into(), 0, value_error())
+}
+
+/// Renders UTF-8 Comark Markdown with inline Mermaid SVG and optional highlighting.
 #[php_function]
-pub fn oxmark_to_html(markdown: BinarySlice<'_, u8>) -> PhpResult<String> {
+pub fn oxmark_to_html(
+    markdown: BinarySlice<'_, u8>,
+    catalog: Option<&ZendHashTable>,
+    load_grammar: Option<ZendCallable<'_>>,
+) -> PhpResult<String> {
     let markdown = std::str::from_utf8(markdown.into())
-        .map_err(|_| PhpException::new("Markdown must be valid UTF-8".into(), 0, value_error()))?;
+        .map_err(|_| argument_error("Markdown must be valid UTF-8"))?;
     let document = oxmark::parse(markdown);
-    let highlighter = highlighter::for_document(&document).map_err(|error| {
-        PhpException::from_message(format!("Oxmark highlighting setup failed: {error}"))
-    })?;
+    let cache = match (catalog, load_grammar) {
+        (Some(input), Some(loader)) => {
+            let catalog = catalog::Catalog::from_php(input)?;
+            Some(highlighter::for_document(&document, &catalog, &loader)?)
+        }
+        (None, None) => None,
+        _ => {
+            return Err(argument_error(
+                "Pass both catalog and load_grammar to enable highlighting",
+            ))
+        }
+    };
+    let highlighter = cache
+        .as_ref()
+        .map(|cache| cache.read().unwrap_or_else(PoisonError::into_inner));
 
     let document_id = DOCUMENT_ID.fetch_add(1, Ordering::Relaxed);
     let svg = RenderOptions {
@@ -27,7 +50,9 @@ pub fn oxmark_to_html(markdown: BinarySlice<'_, u8>) -> PhpResult<String> {
         ..RenderOptions::default()
     };
     let html = HtmlOptions {
-        highlight: Some(Highlight::new(&highlighter).themes("github-light", "github-dark")),
+        highlight: highlighter
+            .as_deref()
+            .map(|highlighter| Highlight::new(highlighter).themes("github-light", "github-dark")),
         mermaid: Mermaid::Svg(&svg),
         ..HtmlOptions::default()
     };

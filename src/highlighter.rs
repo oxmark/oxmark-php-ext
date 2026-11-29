@@ -1,188 +1,156 @@
-use std::sync::{LazyLock, PoisonError, RwLock, RwLockReadGuard};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 
+use ext_php_rs::prelude::{PhpException, PhpResult, ZendCallable};
 use oxmark::ast::Document;
-use oxmark::oxlight::{Error, Highlighter, Language, Result};
+use oxmark::oxlight::{Highlighter, Language};
+use sha2::{Digest, Sha256};
 
-use crate::required_languages;
+use crate::{argument_error, catalog::Catalog, required_languages};
 
-struct Grammar {
-    name: &'static str,
-    aliases: &'static [&'static str],
-    json: &'static str,
-}
+type SharedHighlighter = Arc<RwLock<Highlighter>>;
 
-macro_rules! grammar {
-    ($name:literal $(, $alias:literal)*) => {
-        Grammar {
-            name: $name,
-            aliases: &[$($alias),*],
-            json: include_str!(concat!("../../oxlight/tests/fixtures/langs/", $name, ".json")),
-        }
-    };
-}
+static CATALOGS: LazyLock<Mutex<HashMap<Catalog, SharedHighlighter>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
-static GRAMMARS: &[Grammar] = &[
-    grammar!("css"),
-    grammar!("html"),
-    grammar!("java"),
-    grammar!("javascript", "js", "cjs", "mjs"),
-    grammar!("json"),
-    grammar!("php"),
-    grammar!("rust", "rs"),
-    grammar!("sql"),
-    grammar!("typescript", "ts", "cts", "mts"),
-    grammar!("xml"),
-];
+fn highlighter_for(catalog: &Catalog) -> PhpResult<SharedHighlighter> {
+    let mut catalogs = CATALOGS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(highlighter) = catalogs.get(catalog) {
+        return Ok(Arc::clone(highlighter));
+    }
 
-static HIGHLIGHTER: LazyLock<Result<RwLock<Highlighter>>> = LazyLock::new(|| {
     let mut highlighter = Highlighter::new();
-    highlighter.load_theme_json(include_str!(
-        "../../oxlight/tests/fixtures/themes/github-light.json"
-    ))?;
-    highlighter.load_theme_json(include_str!(
-        "../../oxlight/tests/fixtures/themes/github-dark.json"
-    ))?;
-    Ok(RwLock::new(highlighter))
-});
-
-fn grammar_for(name: &str) -> Option<&'static Grammar> {
-    GRAMMARS
-        .iter()
-        .find(|grammar| grammar.name == name || grammar.aliases.contains(&name))
+    for theme in [
+        include_str!("../../oxlight/tests/fixtures/themes/github-light.json"),
+        include_str!("../../oxlight/tests/fixtures/themes/github-dark.json"),
+    ] {
+        highlighter
+            .load_theme_json(theme)
+            .map_err(|error| PhpException::from_message(error.to_string()))?;
+    }
+    let highlighter = Arc::new(RwLock::new(highlighter));
+    catalogs.insert(catalog.clone(), Arc::clone(&highlighter));
+    Ok(highlighter)
 }
 
-fn collect_grammar(
-    highlighter: &Highlighter,
-    grammar: &Grammar,
-    pending: &mut Vec<Language>,
-) -> Result<()> {
-    if highlighter.language(grammar.name).is_some()
-        || pending.iter().any(|language| language.name == grammar.name)
-    {
-        return Ok(());
-    }
+enum Visit<'a> {
+    Load(&'a str),
+    Register(Language),
+}
 
-    let language = Language::from_json(grammar.json)?;
-    let dependencies = language
-        .embedded_langs
-        .iter()
-        .map(|name| grammar_for(name).ok_or_else(|| Error::UnknownLanguage(name.clone())))
-        .collect::<Result<Vec<_>>>()?;
-    // Mark this language before following dependencies so cycles terminate.
-    pending.push(language);
-    for dependency in dependencies {
-        collect_grammar(highlighter, dependency, pending)?;
+fn load_pending(
+    catalog: &Catalog,
+    required: Vec<&str>,
+    loaded: HashSet<String>,
+    loader: &ZendCallable<'_>,
+) -> PhpResult<Vec<Language>> {
+    let mut stack: Vec<_> = required.into_iter().rev().map(Visit::Load).collect();
+    let mut visited = HashSet::new();
+    let mut pending = Vec::new();
+    while let Some(visit) = stack.pop() {
+        let name = match visit {
+            Visit::Register(language) => {
+                pending.push(language);
+                continue;
+            }
+            Visit::Load(name) if !loaded.contains(name) && visited.insert(name) => name,
+            Visit::Load(_) => continue,
+        };
+
+        let grammar = catalog.grammar(name);
+        let value = loader.try_call(vec![&name])?;
+        let json = value.str().ok_or_else(|| {
+            argument_error(format!(
+                "Grammar loader must return a UTF-8 string for {name:?}"
+            ))
+        })?;
+        if Sha256::digest(json.as_bytes())[..] != grammar.digest {
+            return Err(argument_error(format!(
+                "SHA-256 mismatch for grammar {name:?}"
+            )));
+        }
+        let mut language = Language::from_json(json)
+            .map_err(|error| argument_error(format!("Invalid grammar {name:?}: {error}")))?;
+        if language.name != name {
+            return Err(argument_error(format!(
+                "Catalog grammar {name:?} has registration name {:?}",
+                language.name
+            )));
+        }
+        language.aliases.clone_from(&grammar.aliases);
+
+        let dependencies = grammar
+            .dependencies
+            .iter()
+            .chain(&language.embedded_langs)
+            .map(|dependency| {
+                catalog.resolve(dependency).ok_or_else(|| {
+                    argument_error(format!(
+                        "Grammar {name:?} depends on {dependency:?}, which is missing from the catalog"
+                    ))
+                })
+            })
+            .collect::<PhpResult<Vec<_>>>()?;
+        stack.push(Visit::Register(language));
+        stack.extend(dependencies.into_iter().rev().map(Visit::Load));
     }
-    Ok(())
+    Ok(pending)
 }
 
 pub(crate) fn for_document(
     document: &Document<'_>,
-) -> std::result::Result<RwLockReadGuard<'static, Highlighter>, String> {
-    let cache = HIGHLIGHTER.as_ref().map_err(ToString::to_string)?;
-    let mut required: Vec<&Grammar> = Vec::new();
-    required_languages::collect(document, |name| {
-        if let Some(grammar) = grammar_for(name) {
-            if !required.iter().any(|g| g.name == grammar.name) {
-                required.push(grammar);
+    catalog: &Catalog,
+    loader: &ZendCallable<'_>,
+) -> PhpResult<SharedHighlighter> {
+    let cache = highlighter_for(catalog)?;
+    let mut required = Vec::new();
+    required_languages::collect(document, |name, mermaid| {
+        if let Some(name) = catalog.resolve(name) {
+            // A Mermaid fence only reaches highlighting when SVG parsing fails.
+            if !required.contains(&name)
+                && mermaid.is_none_or(|source| oxmark::oxmaid::parse(source).is_err())
+            {
+                required.push(name);
             }
         }
     });
 
-    let highlighter = cache.read().unwrap_or_else(PoisonError::into_inner);
-    if required
-        .iter()
-        .all(|grammar| highlighter.language(grammar.name).is_some())
-    {
-        return Ok(highlighter);
-    }
-    drop(highlighter);
-
+    let loaded = {
+        let highlighter = cache.read().unwrap_or_else(PoisonError::into_inner);
+        if required
+            .iter()
+            .all(|name| highlighter.language(name).is_some())
+        {
+            return Ok(Arc::clone(&cache));
+        }
+        highlighter.loaded_languages().into_iter().collect()
+    };
+    // PHP may call back into this extension. Resolve the entire closure before taking a lock.
+    let pending = load_pending(catalog, required, loaded, loader)?;
     {
         let mut highlighter = cache.write().unwrap_or_else(PoisonError::into_inner);
-        let mut pending = Vec::new();
-        for grammar in required {
-            collect_grammar(&highlighter, grammar, &mut pending)
-                .map_err(|error| error.to_string())?;
+        let pending: Vec<_> = pending
+            .into_iter()
+            .filter(|language| highlighter.language(&language.name).is_none())
+            .collect();
+        // Oxlight resolves includes by scope; a later registration must not replace one.
+        let mut scopes = HashMap::new();
+        for name in highlighter.loaded_languages() {
+            if let Some(language) = highlighter.language(&name) {
+                scopes.insert(language.scope_name.as_str(), language.name.as_str());
+            }
+        }
+        for language in &pending {
+            if let Some(other) = scopes.insert(&language.scope_name, &language.name) {
+                return Err(argument_error(format!(
+                    "Grammars {other:?} and {:?} share the TextMate scope {:?}",
+                    language.name, language.scope_name
+                )));
+            }
         }
         for language in pending {
             highlighter.load_language(language);
         }
     }
-    Ok(cache.read().unwrap_or_else(PoisonError::into_inner))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn caches_only_requested_grammars_and_their_dependencies() {
-        let load = |markdown| for_document(&oxmark::parse(markdown)).unwrap();
-
-        let plain = load("Plain Markdown, `code`, and a fence:\n\n```unbundled\nexample\n```");
-        assert!(plain.loaded_languages().is_empty());
-        drop(plain);
-
-        let html = load("```html[site.html]{1}\n<script>let x = 1</script>\n```");
-        assert_eq!(html.loaded_languages(), ["css", "html", "javascript"]);
-        let html_grammar = std::ptr::from_ref(html.language("html").unwrap());
-        drop(html);
-
-        let php = load("```php\n<?php echo 1;\n```");
-        assert_eq!(
-            php.loaded_languages(),
-            [
-                "css",
-                "html",
-                "java",
-                "javascript",
-                "json",
-                "php",
-                "sql",
-                "xml"
-            ]
-        );
-        assert!(std::ptr::eq(php.language("html").unwrap(), html_grammar));
-        drop(php);
-
-        let inline = load("An inline `const x = 1`{lang=ts}.");
-        assert_eq!(
-            inline.loaded_languages(),
-            [
-                "css",
-                "html",
-                "java",
-                "javascript",
-                "json",
-                "php",
-                "sql",
-                "typescript",
-                "xml"
-            ]
-        );
-        let typescript = std::ptr::from_ref(inline.language("ts").unwrap());
-        drop(inline);
-
-        let again = load("```mts\nconst x = 1;\n```");
-        assert!(std::ptr::eq(again.language("mts").unwrap(), typescript));
-        assert!(again.language("rust").is_none());
-    }
-
-    #[test]
-    fn bundled_grammar_lookup_matches_fixture_metadata() {
-        for grammar in GRAMMARS {
-            let language = Language::from_json(grammar.json).unwrap();
-            assert_eq!(grammar.name, language.name);
-            assert_eq!(grammar.aliases, language.aliases);
-            assert!(
-                language.inject_to.is_empty(),
-                "injection: {}",
-                language.name
-            );
-            for name in language.embedded_langs {
-                assert!(grammar_for(&name).is_some(), "missing dependency {name}");
-            }
-        }
-    }
+    Ok(cache)
 }

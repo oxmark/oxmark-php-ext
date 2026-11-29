@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 [dependencies]
 ext-php-rs = { version = "0.16.5", default-features = false, features = ["runtime"] }
 oxmark = { path = "../oxmark", features = ["highlight", "mermaid"] }
+sha2 = "0.11"
 
 [patch."https://github.com/oxmark/oxlight"]
 oxlight = { path = "../oxlight" }
