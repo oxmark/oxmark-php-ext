@@ -15,4 +15,6 @@ On Linux, the library filename is `liboxmark_php.so`. If bindgen cannot find lib
 
 ## Rendering defaults
 
-The build embeds the GitHub light and dark themes and the CSS, HTML, JavaScript, JSON, PHP, Rust, SQL, TypeScript, and XML grammars from the local Oxlight checkout. See [Oxlight's fixture licenses](https://github.com/oxmark/oxlight/blob/main/tests/fixtures/LICENSES.md) for their provenance. Fences with an unbundled language or a Mermaid diagram that Oxmaid cannot parse fall back to code blocks.
+The build embeds the GitHub light and dark themes and the CSS, HTML, Java, JavaScript, JSON, PHP, Rust, SQL, TypeScript, and XML grammars from the local Oxlight checkout. Each PHP process loads a grammar and its dependencies when Markdown first needs them, then reuses those registrations across renders. See [Oxlight's fixture licenses](https://github.com/oxmark/oxlight/blob/main/tests/fixtures/LICENSES.md) for asset provenance.
+
+Fences with an unbundled language or a Mermaid diagram that Oxmaid cannot parse fall back to code blocks.
