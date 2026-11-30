@@ -1,9 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use ext_php_rs::prelude::PhpResult;
 use ext_php_rs::types::{ArrayKey, ZendHashTable};
+use regex::RegexSet;
 
 use crate::argument_error;
+use crate::required_languages::is_info_separator;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Catalog {
@@ -18,9 +21,50 @@ pub(crate) struct Grammar {
     pub(crate) dependencies: Vec<String>,
 }
 
+type DetectionRules = BTreeMap<String, String>;
+
+static DETECTORS: LazyLock<Mutex<HashMap<DetectionRules, Arc<Detector>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(crate) struct Detector {
+    languages: Vec<String>,
+    patterns: RegexSet,
+}
+
+impl Detector {
+    pub(crate) fn for_rules(rules: DetectionRules) -> PhpResult<Option<Arc<Self>>> {
+        if rules.is_empty() {
+            return Ok(None);
+        }
+        let mut detectors = DETECTORS.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(detector) = detectors.get(&rules) {
+            return Ok(Some(Arc::clone(detector)));
+        }
+
+        let detector = Arc::new(Self {
+            patterns: RegexSet::new(rules.values())
+                .map_err(|error| argument_error(format!("Invalid detection regex: {error}")))?,
+            languages: rules.keys().cloned().collect(),
+        });
+        detectors.insert(rules, Arc::clone(&detector));
+        Ok(Some(detector))
+    }
+
+    pub(crate) fn detect(&self, code: &str) -> Option<&str> {
+        let matches = self.patterns.matches(code);
+        let mut matches = matches.iter();
+        let language = &self.languages[matches.next()?];
+        matches.next().is_none().then_some(language.as_str())
+    }
+}
+
 impl Catalog {
-    pub(crate) fn from_php(input: &ZendHashTable) -> PhpResult<Self> {
+    pub(crate) fn from_php(
+        input: &ZendHashTable,
+        auto_detect: bool,
+    ) -> PhpResult<(Self, DetectionRules)> {
         let mut entries = BTreeMap::new();
+        let mut rules = DetectionRules::new();
         for (key, value) in input.iter() {
             if key.is_long() {
                 return Err(argument_error(
@@ -40,6 +84,24 @@ impl Catalog {
                 .and_then(|value| value.str())
                 .and_then(parse_digest)
                 .ok_or_else(|| argument_error(format!("Invalid sha256 for grammar {name:?}")))?;
+            if auto_detect {
+                if let Some(value) = fields.get("detect") {
+                    if name.starts_with("mermaid") || name.contains(is_info_separator) {
+                        return Err(argument_error(format!(
+                            "Grammar {name:?} cannot be inferred as a fence language"
+                        )));
+                    }
+                    let pattern = value
+                        .str()
+                        .filter(|pattern| !pattern.is_empty())
+                        .ok_or_else(|| {
+                            argument_error(format!(
+                                "Grammar {name:?} detect must be a nonempty regex string"
+                            ))
+                        })?;
+                    rules.insert(name.clone(), pattern.to_owned());
+                }
+            }
             let mut aliases = string_list(fields, &name, "aliases")?;
             aliases.sort_unstable();
             aliases.dedup();
@@ -70,7 +132,7 @@ impl Catalog {
             }
         }
 
-        Ok(Self { entries, aliases })
+        Ok((Self { entries, aliases }, rules))
     }
 
     pub(crate) fn resolve(&self, name: &str) -> Option<&str> {

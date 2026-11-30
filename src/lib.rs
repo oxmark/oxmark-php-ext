@@ -20,20 +20,28 @@ fn argument_error(message: impl Into<String>) -> PhpException {
 
 /// Renders UTF-8 Comark Markdown with inline Mermaid SVG and optional highlighting.
 #[php_function]
+#[php(defaults(auto_detect = false))]
 pub fn oxmark_to_html(
     markdown: BinarySlice<'_, u8>,
     catalog: Option<&ZendHashTable>,
     load_grammar: Option<ZendCallable<'_>>,
+    auto_detect: bool,
 ) -> PhpResult<String> {
     let markdown = std::str::from_utf8(markdown.into())
         .map_err(|_| argument_error("Markdown must be valid UTF-8"))?;
-    let document = oxmark::parse(markdown);
+    let mut document = oxmark::parse(markdown);
     let cache = match (catalog, load_grammar) {
         (Some(input), Some(loader)) => {
-            let catalog = catalog::Catalog::from_php(input)?;
-            Some(highlighter::for_document(&document, &catalog, &loader)?)
+            let (catalog, rules) = catalog::Catalog::from_php(input, auto_detect)?;
+            let detector = catalog::Detector::for_rules(rules)?;
+            Some(highlighter::for_document(
+                &mut document,
+                &catalog,
+                &loader,
+                detector.as_deref(),
+            )?)
         }
-        (None, None) => None,
+        (None, None) if !auto_detect => None,
         _ => {
             return Err(argument_error(
                 "Pass both catalog and load_grammar to enable highlighting",

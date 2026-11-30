@@ -6,7 +6,8 @@ use oxmark::ast::Document;
 use oxmark::oxlight::{Highlighter, Language};
 use sha2::{Digest, Sha256};
 
-use crate::{argument_error, catalog::Catalog, required_languages};
+use crate::catalog::{Catalog, Detector};
+use crate::{argument_error, required_languages};
 
 type SharedHighlighter = Arc<RwLock<Highlighter>>;
 
@@ -98,22 +99,27 @@ fn load_pending(
 }
 
 pub(crate) fn for_document(
-    document: &Document<'_>,
+    document: &mut Document<'_>,
     catalog: &Catalog,
     loader: &ZendCallable<'_>,
+    detector: Option<&Detector>,
 ) -> PhpResult<SharedHighlighter> {
     let cache = highlighter_for(catalog)?;
     let mut required = Vec::new();
-    required_languages::collect(document, |name, mermaid| {
-        if let Some(name) = catalog.resolve(name) {
-            // A Mermaid fence only reaches highlighting when SVG parsing fails.
-            if !required.contains(&name)
-                && mermaid.is_none_or(|source| oxmark::oxmaid::parse(source).is_err())
-            {
-                required.push(name);
+    required_languages::collect(
+        document,
+        |name, mermaid| {
+            if let Some(name) = catalog.resolve(name) {
+                // A Mermaid fence only reaches highlighting when SVG parsing fails.
+                if !required.contains(&name)
+                    && mermaid.is_none_or(|source| oxmark::oxmaid::parse(source).is_err())
+                {
+                    required.push(name);
+                }
             }
-        }
-    });
+        },
+        |code| detector.and_then(|detector| detector.detect(code)),
+    );
 
     let loaded = {
         let highlighter = cache.read().unwrap_or_else(PoisonError::into_inner);
