@@ -22,8 +22,8 @@ fn highlighter_for(catalog: &Catalog) -> PhpResult<SharedHighlighter> {
 
     let mut highlighter = Highlighter::new();
     for theme in [
-        include_str!("../../oxlight/tests/fixtures/themes/github-light.json"),
-        include_str!("../../oxlight/tests/fixtures/themes/github-dark.json"),
+        include_str!("../assets/themes/github-light.json"),
+        include_str!("../assets/themes/github-dark.json"),
     ] {
         highlighter
             .load_theme_json(theme)

@@ -810,6 +810,7 @@ dependencies = [
 [[package]]
 name = "oxlight"
 version = "0.0.0"
+source = "git+https://github.com/oxmark/oxlight#c6af59fbbde78e6579474aaa8b8433899665ef11"
 dependencies = [
  "onig",
  "serde",
@@ -820,10 +821,12 @@ dependencies = [
 [[package]]
 name = "oxmaid"
 version = "0.0.0"
+source = "git+https://github.com/oxmark/oxmaid#b5af195460816ab7a490482743368c9fcb827de5"
 
 [[package]]
 name = "oxmark"
 version = "0.0.0"
+source = "git+https://github.com/oxmark/oxmark?rev=ea4cf21fc47ae5c14bfb954b0fd33ac861863ea5#ea4cf21fc47ae5c14bfb954b0fd33ac861863ea5"
 dependencies = [
  "oxlight",
  "oxmaid",

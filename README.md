@@ -2,17 +2,27 @@
 
 `oxmark_to_html(string $markdown, ?array $catalog = null, ?callable $load_grammar = null, bool $auto_detect = false): string` renders UTF-8 Comark Markdown with Oxmark's default sanitization and inline Mermaid SVG. Pass a catalog and a loader together to enable syntax highlighting with the embedded GitHub light and dark themes. Invalid UTF-8 throws `ValueError`.
 
-## Build and verify
-
-Place `oxmark-php-ext` beside local checkouts of `oxmark`, `oxlight`, and `oxmaid`. The build uses all three local sources. Install Rust, a C compiler, libclang, and the development headers and `php-config` for the PHP installation that will load the module.
+## Install with PIE
 
 ```sh
-PHP="$(command -v php)" PHP_CONFIG="$(command -v php-config)" cargo build --locked --release
-php -n -d "extension=$PWD/target/release/liboxmark_php.dylib" tests/smoke.php
-php -n -d "extension=$PWD/target/release/liboxmark_php.dylib" tests/auto_detect.php
+pie install oxmark/oxmark-php-ext
+php --ri oxmark
 ```
 
-On Linux, the library filename is `liboxmark_php.so`. If bindgen cannot find libclang, set `LIBCLANG_PATH` to the directory containing the shared library.
+The package builds from source for PHP 8.6 on Linux and macOS. The PIE install has been verified on arm64 macOS with NTS PHP and arm64 Linux with ZTS PHP. Install Rust and Cargo, a C toolchain, libclang, and the PHP build tools for your target PHP, including `phpize`, `php-config`, Autoconf, Make, and libtool. Cargo fetches the locked Rust dependencies. The source includes the default themes under [their upstream licenses](assets/themes/LICENSES.md).
+
+## Build and verify from source
+
+```sh
+phpize
+./configure --with-php-config="$(command -v php-config)"
+make
+php -n -d "extension=$PWD/modules/oxmark.so" tests/auto_detect.php
+```
+
+The build picks PHP through the selected `php-config`. Set `LIBCLANG_PATH` to the directory containing libclang if bindgen cannot find it. To run the additional Shiki smoke test, set `OXLIGHT_GRAMMAR_FIXTURES` to a directory containing the Oxlight grammar fixtures and pass `tests/smoke.php` to PHP in the last command.
+
+In a Docker build using the official PHP image, install the build tools, unpack the extension source to `/usr/src/php/ext/oxmark`, then run `docker-php-ext-install oxmark`.
 
 ## Composer grammar catalog
 

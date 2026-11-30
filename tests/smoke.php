@@ -72,7 +72,7 @@ expectContains($plain, 'const user: string');
 expectNotContains($plain, 'class="shiki');
 echo "PASS no-catalog rendering\n";
 
-$fixtureDirectory = __DIR__ . '/../../oxlight/tests/fixtures/langs';
+$fixtureDirectory = getenv('OXLIGHT_GRAMMAR_FIXTURES') ?: __DIR__ . '/../../oxlight/tests/fixtures/langs';
 $catalog = [];
 foreach (['css', 'html', 'javascript', 'rust', 'typescript'] as $id) {
     $catalog[$id] = ['sha256' => hash_file('sha256', "{$fixtureDirectory}/{$id}.json")];
