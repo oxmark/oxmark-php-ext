@@ -9,7 +9,7 @@ pie install oxmark/oxmark-php-ext
 php --ri oxmark
 ```
 
-The package builds from source for PHP 8.6 on Linux and macOS. The PIE install has been verified on arm64 macOS with NTS PHP and arm64 Linux with ZTS PHP. Install Rust and Cargo, a C toolchain, libclang, and the PHP build tools for your target PHP, including `phpize`, `php-config`, Autoconf, Make, and libtool. Cargo fetches the locked Rust dependencies. The source includes the default themes under [their upstream licenses](assets/themes/LICENSES.md).
+The package builds from source for PHP 8.4, 8.5, and 8.6 on Linux and macOS. Install Rust and Cargo, a C toolchain, libclang, and the PHP build tools for your target PHP, including `phpize`, `php-config`, Autoconf, Make, and libtool. Cargo fetches the locked Rust dependencies. The source includes the default themes under [their upstream licenses](assets/themes/LICENSES.md).
 
 ## Build and verify from source
 
