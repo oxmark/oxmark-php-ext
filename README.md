@@ -20,7 +20,7 @@ make
 php -n -d "extension=$PWD/modules/oxmark.so" tests/auto_detect.php
 ```
 
-The build picks PHP through the selected `php-config`. Set `LIBCLANG_PATH` to the directory containing libclang if bindgen cannot find it. To run the additional Shiki smoke test, set `OXLIGHT_GRAMMAR_FIXTURES` to a directory containing the Oxlight grammar fixtures and pass `tests/smoke.php` to PHP in the last command.
+The build picks PHP through the selected `php-config`. Set `LIBCLANG_PATH` to the directory containing libclang if bindgen cannot find it. To run the additional Shiki smoke test, set `OXLIGHT_GRAMMAR_FIXTURES` to the `tests/fixtures/langs` directory of an Oxlight checkout and pass `tests/smoke.php` to PHP in the last command.
 
 In a Docker build using the official PHP image, install the build tools, unpack the extension source to `/usr/src/php/ext/oxmark`, then run `docker-php-ext-install oxmark`.
 
