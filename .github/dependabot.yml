@@ -1,0 +1,23 @@
+version: 2
+updates:
+  # Follow new releases of the Oxmark Rust crates published on crates.io.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: daily
+    allow:
+      - dependency-name: oxmark
+        dependency-type: all
+      - dependency-name: oxlight
+        dependency-type: all
+      - dependency-name: oxmaid
+        dependency-type: all
+    groups:
+      oxmark:
+        patterns:
+          - oxmark
+          - oxlight
+          - oxmaid
+    commit-message:
+      prefix: build
+      include: scope
