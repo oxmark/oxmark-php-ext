@@ -9,7 +9,7 @@ modules/oxmark.so: Makefile $(OXMARK_SOURCES)
 	cd "$(top_srcdir)" && PHP="$(PHP_EXECUTABLE)" PHP_CONFIG="$(PHP_CONFIG)" \
 		"$(CARGO)" build --locked --release --target-dir "$(OXMARK_TARGET_DIR)"
 	mkdir -p "$(@D)"
-	cp "$(OXMARK_TARGET_DIR)/release/liboxmark_php.$(OXMARK_LIB_SUFFIX)" "$@"
+	cp "$(OXMARK_TARGET_DIR)/release/liboxmark_php_ext.$(OXMARK_LIB_SUFFIX)" "$@"
 
 .PHONY: clean-oxmark-cargo
 
