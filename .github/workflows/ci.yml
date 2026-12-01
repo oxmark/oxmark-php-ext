@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: PHP ${{ matrix.php }}
+    # ext-php-rs bindgen fails with the libclang of ubuntu-26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.4", "8.5"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: phpize, php-config
+          coverage: none
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked
+      - name: Build the extension with phpize
+        run: |
+          phpize
+          ./configure --with-php-config="$(command -v php-config)"
+          make
+      - run: php -n -d "extension=$PWD/modules/oxmark.so" tests/auto_detect.php
+      - name: Fetch the Oxlight grammar fixtures of the locked version
+        run: |
+          version=$(cargo metadata --locked --format-version 1 | jq -r '.packages[] | select(.name == "oxlight") | .version')
+          git clone --quiet --depth 1 --branch "v$version" https://github.com/oxmark/oxlight "$RUNNER_TEMP/oxlight"
+          echo "OXLIGHT_GRAMMAR_FIXTURES=$RUNNER_TEMP/oxlight/tests/fixtures/langs" >> "$GITHUB_ENV"
+      - run: php -n -d "extension=$PWD/modules/oxmark.so" tests/smoke.php
