@@ -11,7 +11,8 @@ permissions:
 jobs:
   test:
     name: PHP ${{ matrix.php }}
-    runs-on: ubuntu-latest
+    # ext-php-rs bindgen fails with the libclang of ubuntu-26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
