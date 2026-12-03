@@ -1,6 +1,6 @@
 OXMARK_TARGET_DIR = $(top_builddir)/target/phpize
 OXMARK_SOURCES = $(top_srcdir)/Cargo.toml $(top_srcdir)/Cargo.lock \
-	$(wildcard $(top_srcdir)/.cargo/*.toml $(top_srcdir)/src/*.rs $(top_srcdir)/assets/themes/*.json)
+	$(wildcard $(top_srcdir)/.cargo/*.toml $(top_srcdir)/src/*.rs $(top_srcdir)/assets/themes/*.json $(top_srcdir)/assets/grammars/*.bin)
 
 # PHP's default test recipe sources libtool metadata to get the module name.
 PHP_TEST_SHARED_EXTENSIONS = -d extension=oxmark.so
