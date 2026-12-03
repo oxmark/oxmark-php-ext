@@ -47,10 +47,10 @@ The package builds from source for PHP 8.4, 8.5, and 8.6 on Linux and macOS. Ins
 phpize
 ./configure --with-php-config="$(command -v php-config)"
 make
-php -n -d "extension=$PWD/modules/oxmark.so" tests/auto_detect.php
+NO_INTERACTION=1 make test TESTS=tests/
 ```
 
-The build picks PHP through the selected `php-config`. Set `LIBCLANG_PATH` to the directory containing libclang if bindgen cannot find it. To run the additional Shiki smoke test, set `OXLIGHT_GRAMMAR_FIXTURES` to the `tests/fixtures/langs` directory of an Oxlight checkout and pass `tests/smoke.php` to PHP in the last command.
+The build picks PHP through the selected `php-config`. Set `LIBCLANG_PATH` to the directory containing libclang if bindgen cannot find it. `make test` runs the `.phpt` tests in `tests/`. The Shiki smoke test reads grammars from `OXLIGHT_GRAMMAR_FIXTURES`, the `tests/fixtures/langs` directory of an Oxlight checkout, and defaults to a sibling `oxlight` checkout.
 
 In a Docker build using the official PHP image, install the build tools, unpack the extension source to `/usr/src/php/ext/oxmark`, then run `docker-php-ext-install oxmark`.
 
