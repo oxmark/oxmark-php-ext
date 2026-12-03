@@ -33,7 +33,8 @@ pub fn oxmark_to_html(
     let markdown = utf8(markdown)?;
     let mut settings = RenderSettings::new();
     settings.catalog = catalog;
-    settings.load_grammar = load_grammar;
+    // A PHP `null` arrives as a null zval, not as `None`.
+    settings.load_grammar = load_grammar.filter(|loader| !loader.is_null());
     settings.auto_detect = auto_detect;
     Ok(render(markdown, &settings)?.html)
 }

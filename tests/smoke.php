@@ -227,3 +227,9 @@ $highlightedFallback = oxmark_to_html($malformedDiagram, $mermaidCatalog, static
 expectContains($highlightedFallback, $wake);
 expectContains(oxmark_to_html($malformedDiagram, $mermaidCatalog, $unexpectedLoader), $wake);
 echo "PASS catalog isolation and retry\n";
+
+if (!str_contains(oxmark_to_html('# Null arguments', null, null, false), '<h1')) {
+    fwrite(STDERR, "FAIL explicit null catalog and loader\n");
+    exit(1);
+}
+echo "PASS explicit null arguments\n";
