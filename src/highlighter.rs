@@ -21,17 +21,39 @@ fn highlighter_for(catalog: &Catalog) -> PhpResult<SharedHighlighter> {
     }
 
     let mut highlighter = Highlighter::new();
+    load_themes(&mut highlighter).map_err(|error| PhpException::from_message(error.to_string()))?;
+    let highlighter = Arc::new(RwLock::new(highlighter));
+    catalogs.insert(catalog.clone(), Arc::clone(&highlighter));
+    Ok(highlighter)
+}
+
+/// Shiki's grammars (tm-grammars 1.31.0), embedded and parsed on first use.
+/// Regenerate with Oxlight's `scripts/fixtures/bundle-grammars.mjs`.
+static BUNDLED: &[u8] = include_bytes!("../assets/grammars/shiki-grammars.bin");
+
+static BUNDLED_HIGHLIGHTER: LazyLock<Result<SharedHighlighter, String>> = LazyLock::new(|| {
+    let mut highlighter =
+        Highlighter::with_bundled_grammars(BUNDLED).map_err(|error| error.to_string())?;
+    load_themes(&mut highlighter).map_err(|error| error.to_string())?;
+    Ok(Arc::new(RwLock::new(highlighter)))
+});
+
+/// The highlighter of the embedded grammars, shared by the whole process.
+pub(crate) fn bundled() -> PhpResult<SharedHighlighter> {
+    BUNDLED_HIGHLIGHTER
+        .as_ref()
+        .map(Arc::clone)
+        .map_err(|error| PhpException::from_message(error.clone()))
+}
+
+fn load_themes(highlighter: &mut Highlighter) -> oxmark::oxlight::Result<()> {
     for theme in [
         include_str!("../assets/themes/github-light.json"),
         include_str!("../assets/themes/github-dark.json"),
     ] {
-        highlighter
-            .load_theme_json(theme)
-            .map_err(|error| PhpException::from_message(error.to_string()))?;
+        highlighter.load_theme_json(theme)?;
     }
-    let highlighter = Arc::new(RwLock::new(highlighter));
-    catalogs.insert(catalog.clone(), Arc::clone(&highlighter));
-    Ok(highlighter)
+    Ok(())
 }
 
 enum Visit<'a> {

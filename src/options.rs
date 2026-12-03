@@ -28,6 +28,8 @@ pub(crate) struct RenderSettings<'a> {
     pub(crate) catalog: Option<&'a ZendHashTable>,
     pub(crate) load_grammar: Option<&'a Zval>,
     pub(crate) auto_detect: bool,
+    /// Highlight with the embedded grammars when no catalog is given.
+    pub(crate) bundled_grammars: bool,
 }
 
 const SYNTAX_KEYS: [&str; 12] = [
@@ -92,13 +94,19 @@ impl<'a> RenderSettings<'a> {
             catalog: None,
             load_grammar: None,
             auto_detect: false,
+            bundled_grammars: false,
         }
     }
 
-    /// Reads `$options`. Unknown keys and wrong types are a `ValueError`, so
-    /// that a typo does not silently fall back to a default.
-    pub(crate) fn from_php(options: &'a ZendHashTable) -> PhpResult<Self> {
+    /// Reads `$options`: the defaults of `oxmark_to_html()`, plus highlighting
+    /// with the embedded grammars. Unknown keys and wrong types are a
+    /// `ValueError`, so that a typo does not silently fall back to a default.
+    pub(crate) fn from_php(options: Option<&'a ZendHashTable>) -> PhpResult<Self> {
         let mut s = Self::new();
+        s.bundled_grammars = true;
+        let Some(options) = options else {
+            return Ok(s);
+        };
         // The preset first: the other syntax keys refine it.
         if let Some(preset) = options.get("preset") {
             s.parse = match string("preset", preset)? {
@@ -190,11 +198,12 @@ impl<'a> RenderSettings<'a> {
                     s.load_grammar = Some(value);
                 }
                 "auto_detect" => s.auto_detect = boolean(key, value)?,
+                "highlight" => s.bundled_grammars = boolean(key, value)?,
                 other => {
                     return Err(argument_error(format!(
                         "Unknown option {other:?}; the options are preset, {}, style, raw_html, \
                          sanitize, dangerous_urls, tagfilter, unwrap, mermaid, id_prefix, \
-                         catalog, load_grammar and auto_detect",
+                         highlight, catalog, load_grammar and auto_detect",
                         SYNTAX_KEYS.join(", ")
                     )))
                 }
