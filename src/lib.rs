@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::fmt::Write;
 use std::sync::PoisonError;
 
 use ext_php_rs::binary_slice::BinarySlice;
@@ -7,12 +7,11 @@ use ext_php_rs::types::ZendHashTable;
 use ext_php_rs::zend::ce::value_error;
 use oxmark::oxmaid::RenderOptions;
 use oxmark::{Highlight, HtmlOptions, Mermaid};
+use sha2::{Digest, Sha256};
 
 mod catalog;
 mod highlighter;
 mod required_languages;
-
-static DOCUMENT_ID: AtomicU64 = AtomicU64::new(0);
 
 fn argument_error(message: impl Into<String>) -> PhpException {
     PhpException::new(message.into(), 0, value_error())
@@ -52,9 +51,8 @@ pub fn oxmark_to_html(
         .as_ref()
         .map(|cache| cache.read().unwrap_or_else(PoisonError::into_inner));
 
-    let document_id = DOCUMENT_ID.fetch_add(1, Ordering::Relaxed);
     let svg = RenderOptions {
-        id_prefix: format!("oxmark-{}-{document_id}", std::process::id()),
+        id_prefix: id_prefix(markdown),
         ..RenderOptions::default()
     };
     let html = HtmlOptions {
@@ -67,6 +65,30 @@ pub fn oxmark_to_html(
     let mut output = String::with_capacity(markdown.len() + markdown.len() / 4);
     oxmark::render_html_to(&document, &html, &mut output);
     Ok(output)
+}
+
+/// The prefix of the Mermaid SVG ids: derived from the Markdown, so the same
+/// document always renders to the same HTML (HTTP caching, snapshot tests),
+/// while different documents on one page get different ids.
+fn id_prefix(markdown: &str) -> String {
+    let digest = Sha256::digest(markdown.as_bytes());
+    let mut prefix = String::from("oxmark-");
+    for byte in &digest[..6] {
+        let _ = write!(prefix, "{byte:02x}");
+    }
+    prefix
+}
+
+#[cfg(test)]
+mod tests {
+    use super::id_prefix;
+
+    #[test]
+    fn id_prefix_depends_only_on_the_markdown() {
+        assert_eq!(id_prefix("a"), id_prefix("a"));
+        assert_ne!(id_prefix("a"), id_prefix("b"));
+        assert_eq!(id_prefix("a"), "oxmark-ca978112ca1b");
+    }
 }
 
 #[php_module]
