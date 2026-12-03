@@ -32,6 +32,7 @@ jobs:
           ./configure --with-php-config="$(command -v php-config)"
           make
       - run: php -n -d "extension=$PWD/modules/oxmark.so" tests/auto_detect.php
+      - run: php -n -d "extension=$PWD/modules/oxmark.so" tests/options.php
       - name: Fetch the Oxlight grammar fixtures of the locked version
         run: |
           version=$(cargo metadata --locked --format-version 1 | jq -r '.packages[] | select(.name == "oxlight") | .version')

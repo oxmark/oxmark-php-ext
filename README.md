@@ -2,6 +2,31 @@
 
 `oxmark_to_html(string $markdown, ?array $catalog = null, ?callable $load_grammar = null, bool $auto_detect = false): string` renders UTF-8 Comark Markdown with Oxmark's default sanitization and inline Mermaid SVG. Pass a catalog and a loader together to enable syntax highlighting with the embedded GitHub light and dark themes. Invalid UTF-8 throws `ValueError`.
 
+## Options, frontmatter and headings
+
+`oxmark_render(string $markdown, ?array $options = null): array` returns `['html' => string, 'frontmatter' => ?string, 'headings' => list<array{level: int, id: ?string, text: string}>]`. `frontmatter` is the YAML frontmatter as JSON (decode it with `json_decode`), or `null`; `headings` lists the top-level headings for a table of contents. Without options it renders the same HTML as `oxmark_to_html()`.
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `preset` | `"comark"`, `"gfm"`, `"commonmark"`: the syntax extensions to start from | `"comark"` |
+| `tables`, `strikethrough`, `tasklists`, `autolinks`, `heading_ids`, `nested_heading_ids`, `footnotes`, `components`, `attributes`, `frontmatter`, `alerts`, `html` | `bool`: turn one syntax extension on or off | from the preset; `footnotes` and `nested_heading_ids` are off in `"comark"` |
+| `style` | `"comark"` or `"commonmark"` HTML | `"comark"` |
+| `raw_html` | `"escape"`, `"omit"` or `"allow"` raw HTML, when `html` is off | `"escape"` |
+| `sanitize`, `tagfilter`, `unwrap` | `bool` | `true` |
+| `dangerous_urls` | `bool`: keep `javascript:` and similar URLs | `false` |
+| `mermaid` | `"svg"` (inline SVG), `"component"` (Comark's `<mermaid>` element) or `"off"` (code block) | `"svg"` |
+| `id_prefix` | Prefix of the Mermaid SVG ids, 1 to 64 ASCII letters, digits, `-` or `_` | derived from the Markdown |
+| `catalog`, `load_grammar`, `auto_detect` | Syntax highlighting, as for `oxmark_to_html()` | none |
+
+Unknown options and wrong types throw `ValueError`. Only turn off `sanitize`, or turn on `dangerous_urls` or `raw_html: "allow"`, for trusted Markdown.
+
+```php
+$page = oxmark_render($markdown, ['footnotes' => true, 'id_prefix' => 'post-42']);
+$data = $page['frontmatter'] === null ? [] : json_decode($page['frontmatter'], true);
+```
+
+Mermaid SVG ids are derived from the Markdown, so the same document always renders the same HTML. Pass `id_prefix` when the same document appears twice on a page.
+
 ## Install with PIE
 
 ```sh

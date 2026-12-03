@@ -103,6 +103,7 @@ pub(crate) fn for_document(
     catalog: &Catalog,
     loader: &ZendCallable<'_>,
     detector: Option<&Detector>,
+    svg_mermaid: bool,
 ) -> PhpResult<SharedHighlighter> {
     let cache = highlighter_for(catalog)?;
     let mut required = Vec::new();
@@ -112,7 +113,8 @@ pub(crate) fn for_document(
             if let Some(name) = catalog.resolve(name) {
                 // A Mermaid fence only reaches highlighting when SVG parsing fails.
                 if !required.contains(&name)
-                    && mermaid.is_none_or(|source| oxmark::oxmaid::parse(source).is_err())
+                    && (!svg_mermaid
+                        || mermaid.is_none_or(|source| oxmark::oxmaid::parse(source).is_err()))
                 {
                     required.push(name);
                 }
