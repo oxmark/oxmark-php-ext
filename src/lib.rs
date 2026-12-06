@@ -2,8 +2,9 @@ use std::fmt::Write;
 use std::sync::PoisonError;
 
 use ext_php_rs::binary_slice::BinarySlice;
+use ext_php_rs::boxed::ZBox;
 use ext_php_rs::prelude::*;
-use ext_php_rs::types::ZendHashTable;
+use ext_php_rs::types::{ZendHashTable, Zval};
 use ext_php_rs::zend::ce::value_error;
 use oxmark::oxmaid::RenderOptions;
 use oxmark::{Highlight, HtmlOptions, Mermaid};
@@ -11,7 +12,10 @@ use sha2::{Digest, Sha256};
 
 mod catalog;
 mod highlighter;
+mod options;
 mod required_languages;
+
+use options::{MermaidMode, RenderSettings};
 
 fn argument_error(message: impl Into<String>) -> PhpException {
     PhpException::new(message.into(), 0, value_error())
@@ -23,24 +27,77 @@ fn argument_error(message: impl Into<String>) -> PhpException {
 pub fn oxmark_to_html(
     markdown: BinarySlice<'_, u8>,
     catalog: Option<&ZendHashTable>,
-    load_grammar: Option<ZendCallable<'_>>,
+    load_grammar: Option<&Zval>,
     auto_detect: bool,
 ) -> PhpResult<String> {
-    let markdown = std::str::from_utf8(markdown.into())
-        .map_err(|_| argument_error("Markdown must be valid UTF-8"))?;
-    let mut document = oxmark::parse(markdown);
-    let cache = match (catalog, load_grammar) {
+    let markdown = utf8(markdown)?;
+    let mut settings = RenderSettings::new();
+    settings.catalog = catalog;
+    // A PHP `null` arrives as a null zval, not as `None`.
+    settings.load_grammar = load_grammar.filter(|loader| !loader.is_null());
+    settings.auto_detect = auto_detect;
+    Ok(render(markdown, &settings)?.html)
+}
+
+/// Renders UTF-8 Markdown with options, and returns the HTML with the data a
+/// page needs around it: `['html' => string, 'frontmatter' => ?string (JSON),
+/// 'headings' => list<array{level: int, id: ?string, text: string}>]`.
+#[php_function]
+pub fn oxmark_render(
+    markdown: BinarySlice<'_, u8>,
+    options: Option<&ZendHashTable>,
+) -> PhpResult<ZBox<ZendHashTable>> {
+    let markdown = utf8(markdown)?;
+    let settings = match options {
+        Some(options) => RenderSettings::from_php(options)?,
+        None => RenderSettings::new(),
+    };
+    let rendered = render(markdown, &settings)?;
+    let error = |e: ext_php_rs::error::Error| PhpException::from_message(e.to_string());
+    let mut out = ZendHashTable::new();
+    out.insert("html", rendered.html).map_err(error)?;
+    out.insert("frontmatter", rendered.frontmatter)
+        .map_err(error)?;
+    let mut headings = ZendHashTable::new();
+    for (level, id, text) in rendered.headings {
+        let mut heading = ZendHashTable::new();
+        heading.insert("level", i64::from(level)).map_err(error)?;
+        heading.insert("id", id).map_err(error)?;
+        heading.insert("text", text).map_err(error)?;
+        headings.push(heading).map_err(error)?;
+    }
+    out.insert("headings", headings).map_err(error)?;
+    Ok(out)
+}
+
+fn utf8(markdown: BinarySlice<'_, u8>) -> PhpResult<&str> {
+    std::str::from_utf8(markdown.into()).map_err(|_| argument_error("Markdown must be valid UTF-8"))
+}
+
+struct Rendered {
+    html: String,
+    frontmatter: Option<String>,
+    headings: Vec<(u8, Option<String>, String)>,
+}
+
+fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> {
+    let mut document = oxmark::parse_with(markdown, &settings.parse);
+    let svg_mermaid = settings.mermaid == MermaidMode::Svg;
+    let cache = match (settings.catalog, settings.load_grammar) {
         (Some(input), Some(loader)) => {
-            let (catalog, rules) = catalog::Catalog::from_php(input, auto_detect)?;
+            let loader = ZendCallable::new(loader)
+                .map_err(|_| argument_error("load_grammar must be callable"))?;
+            let (catalog, rules) = catalog::Catalog::from_php(input, settings.auto_detect)?;
             let detector = catalog::Detector::for_rules(rules)?;
             Some(highlighter::for_document(
                 &mut document,
                 &catalog,
                 &loader,
                 detector.as_deref(),
+                svg_mermaid,
             )?)
         }
-        (None, None) if !auto_detect => None,
+        (None, None) if !settings.auto_detect => None,
         _ => {
             return Err(argument_error(
                 "Pass both catalog and load_grammar to enable highlighting",
@@ -52,19 +109,39 @@ pub fn oxmark_to_html(
         .map(|cache| cache.read().unwrap_or_else(PoisonError::into_inner));
 
     let svg = RenderOptions {
-        id_prefix: id_prefix(markdown),
+        id_prefix: settings
+            .id_prefix
+            .clone()
+            .unwrap_or_else(|| id_prefix(markdown)),
         ..RenderOptions::default()
     };
     let html = HtmlOptions {
+        style: settings.style,
+        raw_html: settings.raw_html,
+        sanitize: settings.sanitize,
+        dangerous_urls: settings.dangerous_urls,
+        tagfilter: settings.tagfilter,
+        unwrap: settings.unwrap,
         highlight: highlighter
             .as_deref()
             .map(|highlighter| Highlight::new(highlighter).themes("github-light", "github-dark")),
-        mermaid: Mermaid::Svg(&svg),
-        ..HtmlOptions::default()
+        mermaid: match settings.mermaid {
+            MermaidMode::Svg => Mermaid::Svg(&svg),
+            MermaidMode::Component => Mermaid::COMPONENT,
+            MermaidMode::Off => Mermaid::Off,
+        },
     };
     let mut output = String::with_capacity(markdown.len() + markdown.len() / 4);
     oxmark::render_html_to(&document, &html, &mut output);
-    Ok(output)
+    Ok(Rendered {
+        html: output,
+        frontmatter: document.frontmatter_json(),
+        headings: document
+            .headings()
+            .into_iter()
+            .map(|h| (h.level, h.id.map(str::to_owned), h.text))
+            .collect(),
+    })
 }
 
 /// The prefix of the Mermaid SVG ids: derived from the Markdown, so the same
@@ -96,4 +173,5 @@ pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
     module
         .name("oxmark")
         .function(wrap_function!(oxmark_to_html))
+        .function(wrap_function!(oxmark_render))
 }
