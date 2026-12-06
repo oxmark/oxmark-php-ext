@@ -130,7 +130,6 @@ fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> 
             MermaidMode::Component => Mermaid::COMPONENT,
             MermaidMode::Off => Mermaid::Off,
         },
-        ..HtmlOptions::default()
     };
     let mut output = String::with_capacity(markdown.len() + markdown.len() / 4);
     oxmark::render_html_to(&document, &html, &mut output);
