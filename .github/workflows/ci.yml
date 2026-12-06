@@ -31,11 +31,13 @@ jobs:
           phpize
           ./configure --with-php-config="$(command -v php-config)"
           make
-      - run: php -n -d "extension=$PWD/modules/oxmark.so" tests/auto_detect.php
-      - run: php -n -d "extension=$PWD/modules/oxmark.so" tests/options.php
       - name: Fetch the Oxlight grammar fixtures of the locked version
         run: |
           version=$(cargo metadata --locked --format-version 1 | jq -r '.packages[] | select(.name == "oxlight") | .version')
           git clone --quiet --depth 1 --branch "v$version" https://github.com/oxmark/oxlight "$RUNNER_TEMP/oxlight"
           echo "OXLIGHT_GRAMMAR_FIXTURES=$RUNNER_TEMP/oxlight/tests/fixtures/langs" >> "$GITHUB_ENV"
-      - run: php -n -d "extension=$PWD/modules/oxmark.so" tests/smoke.php
+      - name: Run the .phpt tests
+        run: make test TESTS=tests/
+        env:
+          NO_INTERACTION: "1"
+          REPORT_EXIT_STATUS: "1"
