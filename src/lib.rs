@@ -48,10 +48,7 @@ pub fn oxmark_render(
     options: Option<&ZendHashTable>,
 ) -> PhpResult<ZBox<ZendHashTable>> {
     let markdown = utf8(markdown)?;
-    let settings = match options {
-        Some(options) => RenderSettings::from_php(options)?,
-        None => RenderSettings::new(),
-    };
+    let settings = RenderSettings::from_php(options)?;
     let rendered = render(markdown, &settings)?;
     let error = |e: ext_php_rs::error::Error| PhpException::from_message(e.to_string());
     let mut out = ZendHashTable::new();
@@ -97,7 +94,10 @@ fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> 
                 svg_mermaid,
             )?)
         }
-        (None, None) if !settings.auto_detect => None,
+        (None, None) if !settings.auto_detect => settings
+            .bundled_grammars
+            .then(highlighter::bundled)
+            .transpose()?,
         _ => {
             return Err(argument_error(
                 "Pass both catalog and load_grammar to enable highlighting",

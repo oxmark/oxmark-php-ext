@@ -71,3 +71,13 @@ expectValueError(static fn () => oxmark_render('x', ['id_prefix' => '"><script>'
 expectValueError(static fn () => oxmark_render('x', ['load_grammar' => 'not a function']), 'callable');
 expectValueError(static fn () => oxmark_render('x', ['auto_detect' => true]), 'Pass both catalog and load_grammar');
 echo "PASS option errors\n";
+
+$code = "```rust\nfn main() {}\n```\n\n```php\n<?php echo 1;\n```\n";
+$html = oxmark_render($code)['html'];
+check(substr_count($html, 'class="shiki') === 2, "embedded grammars highlight: {$html}");
+check(str_contains($html, '--shiki-dark'), 'embedded grammars use both themes');
+check(!str_contains(oxmark_render($code, ['highlight' => false])['html'], 'shiki'), 'highlight off');
+check(!str_contains(oxmark_to_html($code), 'shiki'), 'oxmark_to_html keeps highlighting opt-in');
+check(str_contains(oxmark_render("```unknown-lang\nx\n```\n")['html'], '<pre'), 'unknown language');
+expectValueError(static fn () => oxmark_render('x', ['highlight' => 'yes']), 'must be a bool');
+echo "PASS embedded grammars\n";
