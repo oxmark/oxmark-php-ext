@@ -56,6 +56,11 @@ expectContains($mermaid, '<svg ');
 expectContains($mermaid, '>Start<');
 expectContains($mermaid, '>Done?<');
 expectContains($mermaid, '</svg></div>');
+if ($mermaid !== oxmark_to_html($mermaidMarkdown)) {
+    fwrite(STDERR, "FAIL Mermaid output is not deterministic\n");
+    exit(1);
+}
+expectContains($mermaid, 'id="oxmark-' . substr(hash('sha256', $mermaidMarkdown), 0, 12) . '-0"');
 echo "PASS Mermaid\n";
 
 expectValueError(static fn () => oxmark_to_html("\xFF"), 'invalid UTF-8');
