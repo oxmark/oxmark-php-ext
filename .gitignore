@@ -32,3 +32,5 @@ composer.phar
 /tests/*.out
 /tests/*_suite.php
 /tests/*.sh
+/benchmarks/vendor/
+/benchmarks/composer.lock

@@ -2,6 +2,62 @@
 
 `oxmark_to_html(string $markdown, ?array $catalog = null, ?callable $load_grammar = null, bool $auto_detect = false): string` renders UTF-8 Comark Markdown with Oxmark's default sanitization and inline Mermaid SVG. Pass a catalog and a loader together to enable syntax highlighting with the embedded GitHub light and dark themes. Invalid UTF-8 throws `ValueError`.
 
+## Performance
+
+**Against PHP Markdown libraries.** On 232 real-world READMEs (964 KB), the
+extension renders GitHub Flavored Markdown **32 times faster than
+league/commonmark** and **5 times faster than Parsedown**, and a short
+document 57 and 5.7 times faster. PHP 8.3 with OPcache and the tracing JIT
+on for every engine, median of the runs, same machine (4 vCPU cloud
+container):
+
+| Input | oxmark, GFM preset | oxmark, Comark defaults | league/commonmark 2.10, GFM | league/commonmark 2.10, CommonMark | Parsedown 1.7 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 232 READMEs, 964 KB | 7.8 ms | 11.2 ms | 250 ms | 223 ms | 40 ms |
+| Short document (143 bytes) ×1000 | 2.6 ms | 3.0 ms | 149 ms | 152 ms | 14.7 ms |
+
+The engines do different work: Comark defaults add components, attributes,
+heading ids and sanitization, and Parsedown follows neither CommonMark nor
+GFM, so its HTML differs on many documents. Neither PHP library highlights
+code or renders Mermaid; the extension does both natively.
+
+**Gains of the 2026-12-08 optimizations**, from the 0.2.0 extension on the
+cores before that day to `main` on the cores after it (oxmark #25, #27, #28,
+oxlight #23, #25, #26, oxmaid #73, and #10 here). The HTML is identical:
+
+| Input | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| 232 READMEs, Comark defaults | 13.0 ms | 9.9 ms | −24% |
+| 232 READMEs, GFM preset | 10.0 ms | 9.2 ms | −7% |
+| Short document ×1000 | 3.7 ms | 3.0 ms | −21% |
+| Markdown with 220 KB of Rust code, highlighted (`oxmark_render`) | 348 ms | 103 ms | **×3.4** |
+| Markdown with seven Mermaid diagrams | 9.1 ms | 7.5 ms | −18% |
+
+Only #10 (the Markdown is hashed for Mermaid ids only when it may hold a
+diagram) is in the extension itself; the rest comes from oxmark, oxlight and
+oxmaid, and reaches a published build of the extension once those crates
+are released and the extension moves to them.
+
+### Reproduce
+
+`benchmarks/bench.php` times one engine on one file, and
+`benchmarks/compare.sh` alternates two builds of the extension. The input
+files are those of oxmark's `scripts/stack_comparison` (see its
+`docs/performance.md`, "Whole-stack comparison"); the Mermaid document is
+oxmaid's `examples/diagrams/*.mmd`, each in a `mermaid` fence under its own
+heading. To build the "after" side against unreleased cores, add a
+`[patch.crates-io]` section to `Cargo.toml` pointing `oxmark`, `oxlight` and
+`oxmaid` at local checkouts.
+
+```sh
+(cd benchmarks && composer install)
+php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M \
+    -d extension=target/release/liboxmark_php_ext.so benchmarks/bench.php ext-gfm readmes.md 9
+php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M \
+    benchmarks/bench.php league-gfm readmes.md 5
+benchmarks/compare.sh before.so after.so ext-hl code.md 5
+```
+
 ## Options, frontmatter and headings
 
 `oxmark_render(string $markdown, ?array $options = null): array` returns `['html' => string, 'frontmatter' => ?string, 'headings' => list<array{level: int, id: ?string, text: string}>]`. `frontmatter` is the YAML frontmatter as JSON (decode it with `json_decode`), or `null`; `headings` lists the top-level headings for a table of contents. It renders the same HTML as `oxmark_to_html()`, except that code blocks are highlighted out of the box with the grammars embedded in the extension.
