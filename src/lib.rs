@@ -109,10 +109,12 @@ fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> 
         .map(|cache| cache.read().unwrap_or_else(PoisonError::into_inner));
 
     let svg = RenderOptions {
-        id_prefix: settings
-            .id_prefix
-            .clone()
-            .unwrap_or_else(|| id_prefix(markdown)),
+        id_prefix: match &settings.id_prefix {
+            Some(prefix) => prefix.clone(),
+            None if svg_mermaid && may_have_mermaid(markdown) => id_prefix(markdown),
+            // No diagram can be rendered, so the prefix is never used.
+            None => String::new(),
+        },
         ..RenderOptions::default()
     };
     let html = HtmlOptions {
@@ -144,6 +146,14 @@ fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> 
     })
 }
 
+/// Whether the Markdown may hold a Mermaid code block, whose info string
+/// starts with `mermaid` once character references are decoded. Hashing the
+/// whole document costs several percent of a render, so it is skipped when
+/// no diagram is possible.
+fn may_have_mermaid(markdown: &str) -> bool {
+    markdown.contains("mermaid") || markdown.contains("&#")
+}
+
 /// The prefix of the Mermaid SVG ids: derived from the Markdown, so the same
 /// document always renders to the same HTML (HTTP caching, snapshot tests),
 /// while different documents on one page get different ids.
@@ -158,7 +168,14 @@ fn id_prefix(markdown: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::id_prefix;
+    use super::{id_prefix, may_have_mermaid};
+
+    #[test]
+    fn mermaid_blocks_are_never_missed() {
+        assert!(may_have_mermaid("```mermaid\ngraph TD\n```"));
+        assert!(may_have_mermaid("```&#109;ermaid\ngraph TD\n```"));
+        assert!(!may_have_mermaid("# Title\n\n```rust\nfn main() {}\n```"));
+    }
 
     #[test]
     fn id_prefix_depends_only_on_the_markdown() {
