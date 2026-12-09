@@ -152,3 +152,7 @@ $html = oxmark_to_html($markdown, $catalog, $loadGrammar, auto_detect: true);
 
 Use regex syntax without PHP delimiters. Patterns see the code as rendered, with the fence and final newline removed. Each nonblank unlabeled fence is inferred when exactly one catalog entry matches. Fences with zero or multiple matches render as plain code. Explicit labels, including aliases, take precedence. Matching uses catalog metadata, and the loader only fetches matched grammars and their missing dependencies.
 Names beginning with `mermaid` are reserved for explicit Mermaid fences.
+
+---
+
+Oxmark is maintained by [Cigalis](https://cigalis.fr).
