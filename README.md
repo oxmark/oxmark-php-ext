@@ -1,4 +1,9 @@
-# oxmark-php-ext
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/oxmark/oxmark-php-ext/main/.github/assets/banner-dark.png">
+    <img alt="oxmark-php-ext" src="https://raw.githubusercontent.com/oxmark/oxmark-php-ext/main/.github/assets/banner-light.png" width="100%">
+  </picture>
+</h1>
 
 `oxmark_to_html(string $markdown, ?array $catalog = null, ?callable $load_grammar = null, bool $auto_detect = false): string` renders UTF-8 Comark Markdown with Oxmark's default sanitization and inline Mermaid SVG. Pass a catalog and a loader together to enable syntax highlighting with the embedded GitHub light and dark themes. Invalid UTF-8 throws `ValueError`.
 
