@@ -1,0 +1,11 @@
+{
+    "name": "oxmark/php-ext-benchmarks",
+    "description": "PHP Markdown libraries timed against the extension (see README.md, Performance).",
+    "type": "project",
+    "license": "Apache-2.0",
+    "require": {
+        "php": ">=8.2",
+        "league/commonmark": "^2.7",
+        "erusev/parsedown": "^1.7"
+    }
+}
