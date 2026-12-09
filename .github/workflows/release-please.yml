@@ -22,65 +22,11 @@ jobs:
       - uses: googleapis/release-please-action@v5.0
         id: release
 
-  # PIE pre-packaged binaries, attached to the release. PIE falls back to a
-  # source build on platforms that have no binary (composer.json lists both
-  # download methods). Releases created with GITHUB_TOKEN do not trigger
-  # other workflows, so the binaries are built here.
-  linux:
-    name: Linux ${{ matrix.arch }} ${{ matrix.distro }} PHP ${{ matrix.php }} ${{ matrix.variant }}
+  # PIE pre-packaged binaries, attached to the release. Releases created
+  # with GITHUB_TOKEN do not trigger other workflows, so they are built here.
+  binaries:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [x86_64, arm64]
-        # Debian 12 (glibc 2.36) and Alpine (musl): the oldest libc the
-        # official images ship, so the glibc binary loads on newer systems.
-        distro: [bookworm, alpine]
-        php: ["8.4", "8.5"]
-        variant: [cli, zts]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
-      # JavaScript actions cannot run in Alpine containers on arm64, so the
-      # build runs in a plain `docker run`.
-      - name: Build
-        run: |
-          docker run --rm -v "$PWD:/src" -w /src \
-            "php:${{ matrix.php }}-${{ matrix.variant }}-${{ matrix.distro }}" \
-            sh .github/scripts/build-binary.sh "${{ needs.release-please.outputs.version }}"
-      - name: Upload
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ needs.release-please.outputs.tag_name }}" dist/*.zip --clobber
-
-  macos:
-    name: macOS arm64 PHP ${{ matrix.php }} ${{ matrix.ts }}
-    needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
-    runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        php: ["8.4", "8.5"]
-        ts: [nts, zts]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: ${{ matrix.php }}
-          tools: phpize, php-config
-          coverage: none
-        env:
-          phpts: ${{ matrix.ts }}
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Build
-        run: sh .github/scripts/build-binary.sh "${{ needs.release-please.outputs.version }}"
-      - name: Upload
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ needs.release-please.outputs.tag_name }}" dist/*.zip --clobber
+    uses: ./.github/workflows/binaries.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}

@@ -5,13 +5,23 @@ PHP_CONFIG=$(command -v "$PHP_CONFIG") ||
   AC_MSG_ERROR([Cannot resolve the selected php-config executable.])
 AS_CASE([$PHP_CONFIG], [/*], [], [PHP_CONFIG="$ac_pwd/$PHP_CONFIG"])
 
-PHP_EXECUTABLE=$("$PHP_CONFIG" --php-binary) ||
-  AC_MSG_ERROR([Cannot get the PHP binary from the selected php-config.])
-AS_CASE([$PHP_EXECUTABLE],
-  [/*], [],
-  [AC_MSG_ERROR([The selected php-config must report an absolute PHP binary path.])])
-AS_IF([test ! -x "$PHP_EXECUTABLE"],
-  [AC_MSG_ERROR([The PHP binary reported by php-config is not executable.])])
+dnl The PHP binary that runs the build script. Some builds report no usable
+dnl path with --php-binary (Homebrew's ZTS PHP on macOS), so fall back to the
+dnl php under its prefix, then to the one next to php-config.
+AC_MSG_CHECKING([for the PHP binary of the selected php-config])
+OXMARK_REPORTED_PHP=$("$PHP_CONFIG" --php-binary 2>/dev/null) || OXMARK_REPORTED_PHP=
+PHP_EXECUTABLE=
+for oxmark_php in "$OXMARK_REPORTED_PHP" \
+  "$("$PHP_CONFIG" --prefix 2>/dev/null)/bin/php" \
+  "$(dirname "$PHP_CONFIG")/php"; do
+  AS_CASE([$oxmark_php], [/*], [
+    AS_IF([test -z "$PHP_EXECUTABLE" && test -f "$oxmark_php" && test -x "$oxmark_php"],
+      [PHP_EXECUTABLE=$oxmark_php])
+  ])
+done
+AS_IF([test -z "$PHP_EXECUTABLE"],
+  [AC_MSG_ERROR([Cannot find the PHP binary of $PHP_CONFIG (--php-binary reports "$OXMARK_REPORTED_PHP").])])
+AC_MSG_RESULT([$PHP_EXECUTABLE])
 
 AS_CASE([$host_os],
   [darwin*], [OXMARK_LIB_SUFFIX=dylib],

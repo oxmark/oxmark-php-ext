@@ -41,3 +41,25 @@ jobs:
         env:
           NO_INTERACTION: "1"
           REPORT_EXIT_STATUS: "1"
+
+  # The macOS binaries are only built at release time; build them here too,
+  # ZTS included (Homebrew's ZTS PHP reports no usable --php-binary).
+  macos:
+    name: macOS PHP 8.5 ${{ matrix.ts }}
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        ts: [nts, zts]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          tools: phpize, php-config
+          coverage: none
+        env:
+          phpts: ${{ matrix.ts }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the binary
+        run: sh .github/scripts/build-binary.sh 0.0.0
