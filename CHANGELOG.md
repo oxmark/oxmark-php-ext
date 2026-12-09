@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/oxmark/oxmark-php-ext/compare/v0.2.0...v0.3.0) (2026-12-09)
+
+
+### Features
+
+* **deps:** update oxmark to 0.3 ([#13](https://github.com/oxmark/oxmark-php-ext/issues/13)) ([60c4cdb](https://github.com/oxmark/oxmark-php-ext/commit/60c4cdbad1a252e2106f57abf38730ef7560f9ed))
+
+
+### Performance Improvements
+
+* hash the Markdown only when it may hold a Mermaid diagram ([#10](https://github.com/oxmark/oxmark-php-ext/issues/10)) ([4168762](https://github.com/oxmark/oxmark-php-ext/commit/41687629daecf8e07fb55c04c47da8fe36bd4f92))
+
 ## [0.2.0](https://github.com/oxmark/oxmark-php-ext/compare/v0.1.1...v0.2.0) (2026-12-06)
 
 
