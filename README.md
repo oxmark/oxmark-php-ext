@@ -79,6 +79,7 @@ benchmarks/compare.sh before.so after.so ext-hl code.md 5
 | `id_prefix` | Prefix of the Mermaid SVG ids, 1 to 64 ASCII letters, digits, `-` or `_` | derived from the Markdown |
 | `highlight` | `bool`: highlight code blocks with the embedded grammars when no catalog is given | `true` |
 | `catalog`, `load_grammar`, `auto_detect` | Syntax highlighting from your own grammars, as for `oxmark_to_html()`; they replace the embedded ones | none |
+| `transformers` | `list<string>`: Shiki line transformers applied to highlighted code blocks, by their `@shikijs/transformers` name: `"notation-diff"`, `"notation-highlight"`, `"notation-focus"`, `"notation-error-level"`, `"meta-highlight"` (see below) | `[]` |
 
 Unknown options and wrong types throw `ValueError`. Only turn off `sanitize`, or turn on `dangerous_urls` or `raw_html: "allow"`, for trusted Markdown.
 
@@ -86,6 +87,21 @@ Unknown options and wrong types throw `ValueError`. Only turn off `sanitize`, or
 $page = oxmark_render($markdown, ['footnotes' => true, 'id_prefix' => 'post-42']);
 $data = $page['frontmatter'] === null ? [] : json_decode($page['frontmatter'], true);
 ```
+
+### Code annotations
+
+Shiki's notation comments mark lines of highlighted code blocks, as in Comark with `@shikijs/transformers`. They are off by default, as in Comark: list the transformers to apply.
+
+```php
+$html = oxmark_render($markdown, ['transformers' => [
+    'notation-diff',        // // [!code ++] and // [!code --]
+    'notation-highlight',   // // [!code highlight], // [!code hl:3]
+    'notation-focus',       // // [!code focus]
+    'notation-error-level', // // [!code error], warning, info
+]])['html'];
+```
+
+The comments are removed and the lines get Shiki's classes (`line diff add`, `line highlighted`, `line focused`, `line highlighted error`...), and the `<pre>` gets `has-diff`, `has-highlighted` or `has-focused`. Style them as the [Shiki documentation](https://shiki.style/packages/transformers) shows. `meta-highlight` highlights the lines listed in the rest of the fence's info string, such as `lines={1,3}`; Comark's own `{1,3}` after the language works without it. Inline code is not transformed.
 
 ### Embedded grammars
 

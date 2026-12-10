@@ -788,8 +788,7 @@ dependencies = [
 [[package]]
 name = "oxlight"
 version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fb120fbdab97ad4bc7e927d047cd05746a907db836be7efed49ef2e94beb0127"
+source = "git+https://github.com/oxmark/oxlight?branch=d9beuD%2Fcode-to-lines#e16ca2e32e9803ba52c58fbcb419977b50919875"
 dependencies = [
  "cc",
  "miniz_oxide",
@@ -807,8 +806,7 @@ checksum = "d308c8eaabf921a7b4d1fbcc8e0e63e97eb336bc267527781bd928c92b4c707e"
 [[package]]
 name = "oxmark"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "628e85182322a06bed305ee5c8910b1afa098c9a5d1f36597138089e584df074"
+source = "git+https://github.com/oxmark/oxmark?branch=d9beuD%2Fshiki-transformers#2efc55e793d91c747c44c044507f207e65b1c847"
 dependencies = [
  "oxlight",
  "oxmaid",

@@ -81,3 +81,22 @@ check(!str_contains(oxmark_to_html($code), 'shiki'), 'oxmark_to_html keeps highl
 check(str_contains(oxmark_render("```unknown-lang\nx\n```\n")['html'], '<pre'), 'unknown language');
 expectValueError(static fn () => oxmark_render('x', ['highlight' => 'yes']), 'must be a bool');
 echo "PASS embedded grammars\n";
+
+$annotated = "```ts\nconst a = 1 // [!code ++]\nconst b = 2 // [!code --]\n// [!code focus]\nlet c // [!code error]\n```\n";
+$plain = oxmark_render($annotated)['html'];
+check(str_contains($plain, '[!code ++]'), "transformers off by default: {$plain}");
+$html = oxmark_render($annotated, ['transformers' => [
+    'notation-diff', 'notation-highlight', 'notation-focus', '@shikijs/transformers:notation-error-level',
+]])['html'];
+check(!str_contains($html, '[!code'), "notations removed: {$html}");
+check(str_contains($html, 'class="shiki shiki-themes github-light github-dark has-diff has-focused has-highlighted dark:github-dark"'), "pre classes: {$html}");
+check(str_contains($html, '<span class="line diff add" style="display: inline">'), "diff add: {$html}");
+check(str_contains($html, '<span class="line diff remove" style="display: inline">'), "diff remove: {$html}");
+check(str_contains($html, '<span class="line focused highlighted error" style="display: inline">'), "focus and error: {$html}");
+check(substr_count($html, '<span class="line') === 3, "notation-only line dropped: {$html}");
+check(oxmark_render($annotated, ['transformers' => []])['html'] === $plain, 'empty transformers');
+expectValueError(static fn () => oxmark_render('x', ['transformers' => 'notation-diff']), 'must be a list');
+expectValueError(static fn () => oxmark_render('x', ['transformers' => ['a' => 'notation-diff']]), 'must be a list');
+expectValueError(static fn () => oxmark_render('x', ['transformers' => [1]]), 'list of strings');
+expectValueError(static fn () => oxmark_render('x', ['transformers' => ['notation-diffs']]), 'Unknown transformer "notation-diffs"');
+echo "PASS transformers\n";

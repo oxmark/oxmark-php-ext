@@ -2,6 +2,7 @@
 
 use ext_php_rs::prelude::PhpResult;
 use ext_php_rs::types::{ZendHashTable, Zval};
+use oxmark::oxlight::Transformer;
 use oxmark::{HtmlStyle, Options, RawHtml};
 
 use crate::argument_error;
@@ -30,6 +31,8 @@ pub(crate) struct RenderSettings<'a> {
     pub(crate) auto_detect: bool,
     /// Highlight with the embedded grammars when no catalog is given.
     pub(crate) bundled_grammars: bool,
+    /// Shiki line transformers applied to highlighted code blocks.
+    pub(crate) transformers: Vec<Transformer>,
 }
 
 const SYNTAX_KEYS: [&str; 12] = [
@@ -77,6 +80,39 @@ fn string<'z>(key: &str, value: &'z Zval) -> PhpResult<&'z str> {
         .ok_or_else(|| argument_error(format!("Option {key:?} must be a string")))
 }
 
+/// The `transformers` option: a list of `@shikijs/transformers` names.
+fn transformers(value: &Zval) -> PhpResult<Vec<Transformer>> {
+    let names = || {
+        Transformer::ALL
+            .iter()
+            .map(|t| format!("{:?}", t.name()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let list = value
+        .array()
+        .filter(|list| list.has_sequential_keys())
+        .ok_or_else(|| {
+            argument_error(format!(
+                "Option \"transformers\" must be a list of names: {}",
+                names()
+            ))
+        })?;
+    let mut out = Vec::with_capacity(list.len());
+    for item in list.values() {
+        let name = item
+            .str()
+            .ok_or_else(|| argument_error("Option \"transformers\" must be a list of strings"))?;
+        let transformer = name.parse::<Transformer>().map_err(|_| {
+            argument_error(format!("Unknown transformer {name:?}: use {}", names()))
+        })?;
+        if !out.contains(&transformer) {
+            out.push(transformer);
+        }
+    }
+    Ok(out)
+}
+
 impl<'a> RenderSettings<'a> {
     /// The defaults of `oxmark_to_html()`: Comark syntax, safe HTML, Mermaid
     /// as inline SVG, no highlighting.
@@ -95,6 +131,7 @@ impl<'a> RenderSettings<'a> {
             load_grammar: None,
             auto_detect: false,
             bundled_grammars: false,
+            transformers: Vec::new(),
         }
     }
 
@@ -199,11 +236,12 @@ impl<'a> RenderSettings<'a> {
                 }
                 "auto_detect" => s.auto_detect = boolean(key, value)?,
                 "highlight" => s.bundled_grammars = boolean(key, value)?,
+                "transformers" => s.transformers = transformers(value)?,
                 other => {
                     return Err(argument_error(format!(
                         "Unknown option {other:?}; the options are preset, {}, style, raw_html, \
                          sanitize, dangerous_urls, tagfilter, unwrap, mermaid, id_prefix, \
-                         highlight, catalog, load_grammar and auto_detect",
+                         highlight, transformers, catalog, load_grammar and auto_detect",
                         SYNTAX_KEYS.join(", ")
                     )))
                 }
