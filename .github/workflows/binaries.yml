@@ -50,7 +50,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
             "php:${{ matrix.php }}-${{ matrix.variant }}-${{ matrix.distro }}" \
-            sh .github/scripts/build-binary.sh "${TAG#v}"
+            sh .github/scripts/build-binary.sh "$TAG"
         env:
           TAG: ${{ inputs.tag }}
       - name: Upload
@@ -84,7 +84,7 @@ jobs:
           phpts: ${{ matrix.ts }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Build
-        run: sh .github/scripts/build-binary.sh "${TAG#v}"
+        run: sh .github/scripts/build-binary.sh "$TAG"
         env:
           TAG: ${{ inputs.tag }}
       - name: Upload
