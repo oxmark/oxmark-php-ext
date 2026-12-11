@@ -90,9 +90,9 @@ $html = oxmark_render($annotated, ['transformers' => [
 ]])['html'];
 check(!str_contains($html, '[!code'), "notations removed: {$html}");
 check(str_contains($html, 'class="shiki shiki-themes github-light github-dark has-diff has-focused has-highlighted dark:github-dark"'), "pre classes: {$html}");
-check(str_contains($html, '<span class="line diff add" style="display: inline">'), "diff add: {$html}");
-check(str_contains($html, '<span class="line diff remove" style="display: inline">'), "diff remove: {$html}");
-check(str_contains($html, '<span class="line focused highlighted error" style="display: inline">'), "focus and error: {$html}");
+check(str_contains($html, '<span class="line diff add">'), "diff add: {$html}");
+check(str_contains($html, '<span class="line diff remove">'), "diff remove: {$html}");
+check(str_contains($html, '<span class="line focused highlighted error">'), "focus and error: {$html}");
 check(substr_count($html, '<span class="line') === 3, "notation-only line dropped: {$html}");
 check(oxmark_render($annotated, ['transformers' => []])['html'] === $plain, 'empty transformers');
 expectValueError(static fn () => oxmark_render('x', ['transformers' => 'notation-diff']), 'must be a list');

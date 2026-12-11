@@ -129,7 +129,7 @@ expectContains($highlighted, 'data-language="detect-alpha"');
 expectContains($highlighted, 'data-filename="example.demo"');
 expectContains($highlighted, 'data-highlights="[1]"');
 expectContains($highlighted, 'data-meta="title=sample"');
-expectContains($highlighted, '<span class="line highlight" style="display: inline-block">');
+expectContains($highlighted, '<span class="line highlight">');
 expectContains($highlighted, $wake);
 expectContains($highlighted, '<blockquote>');
 expectContains($highlighted, 'data-language="detect-beta"');
