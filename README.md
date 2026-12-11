@@ -7,6 +7,8 @@
 
 `oxmark_to_html(string $markdown, ?array $catalog = null, ?callable $load_grammar = null, bool $auto_detect = false): string` renders UTF-8 Comark Markdown with Oxmark's default sanitization and inline Mermaid SVG. Pass a catalog and a loader together to enable syntax highlighting with the embedded GitHub light and dark themes. Invalid UTF-8 throws `ValueError`.
 
+**Documentation:** [oxmark.cigalis.fr](https://oxmark.cigalis.fr/php/extension). Most applications use it through the Composer library [`oxmark/oxmark`](https://oxmark.cigalis.fr/php/library).
+
 ## Performance
 
 **Against PHP Markdown libraries.** On 232 real-world READMEs (964 KB), the
