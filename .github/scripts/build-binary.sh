@@ -1,8 +1,10 @@
 #!/bin/sh
 # Builds modules/oxmark.so with phpize and packs it as a PIE pre-packaged
 # binary: php_oxmark-{version}_php{X.Y}-{arch}-{os}-{libc}-{ts}.zip in dist/.
+# {version} is the release tag as is (vX.Y.Z): PIE names the asset it looks
+# for after the Composer pretty version, which is the tag itself.
 # Runs in an official `php` image (Debian or Alpine) or on a macOS runner.
-# usage: build-binary.sh <version>
+# usage: build-binary.sh <tag>
 set -eu
 version=$1
 
