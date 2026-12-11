@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/oxmark/oxmark-php-ext/compare/v0.3.0...v0.4.0) (2026-12-11)
+
+
+### Features
+
+* add a transformers option for Shiki code annotations ([#18](https://github.com/oxmark/oxmark-php-ext/issues/18)) ([7446323](https://github.com/oxmark/oxmark-php-ext/commit/74463239ef06d4743503fc72fa719a6a29024202))
+
+
+### Bug Fixes
+
+* **build:** find the PHP binary when php-config reports none ([#14](https://github.com/oxmark/oxmark-php-ext/issues/14)) ([de6b854](https://github.com/oxmark/oxmark-php-ext/commit/de6b854761649e701d7cd3db277c19f3fc9b2311))
+* **ci:** name PIE binaries after the release tag ([#17](https://github.com/oxmark/oxmark-php-ext/issues/17)) ([255efe9](https://github.com/oxmark/oxmark-php-ext/commit/255efe90bff2883a2c4035efb4b886818e886905))
+
 ## [0.3.0](https://github.com/oxmark/oxmark-php-ext/compare/v0.2.0...v0.3.0) (2026-12-09)
 
 
