@@ -124,9 +124,11 @@ fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> 
         dangerous_urls: settings.dangerous_urls,
         tagfilter: settings.tagfilter,
         unwrap: settings.unwrap,
-        highlight: highlighter
-            .as_deref()
-            .map(|highlighter| Highlight::new(highlighter).themes("github-light", "github-dark")),
+        highlight: highlighter.as_deref().map(|highlighter| {
+            Highlight::new(highlighter)
+                .themes("github-light", "github-dark")
+                .transformers(&settings.transformers)
+        }),
         mermaid: match settings.mermaid {
             MermaidMode::Svg => Mermaid::Svg(&svg),
             MermaidMode::Component => Mermaid::COMPONENT,

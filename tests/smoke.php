@@ -123,7 +123,7 @@ $htmlMarkdown = <<<'MARKDOWN'
 MARKDOWN;
 $html = oxmark_to_html($htmlMarkdown, $catalog, $loadFixture);
 expectContains($html, 'data-language="html" data-filename="example.html" data-highlights="[1]"');
-expectContains($html, '<span class="line highlight" style="display: inline-block">');
+expectContains($html, '<span class="line highlight">');
 expectContains($html, '<span style="color:#005CC5;--shiki-dark:#79B8FF">color</span>');
 expectContains($html, '<span style="color:#D73A49;--shiki-dark:#F97583">let</span>');
 expectLoads($loaded, ['css', 'html', 'javascript', 'typescript']);
