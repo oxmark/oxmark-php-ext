@@ -11,24 +11,37 @@
 
 ## Performance
 
-**Against PHP Markdown libraries.** On 232 real-world READMEs (964 KB), the
-extension renders GitHub Flavored Markdown **32 times faster than
-league/commonmark** and **5 times faster than Parsedown**, and a short
-document 57 and 5.7 times faster. PHP 8.3 with OPcache and the tracing JIT
-on for every engine, median of the runs, same machine (4 vCPU cloud
-container):
+**Against PHP Markdown libraries.** On 214 real-world READMEs (899 KB), the
+extension renders GitHub Flavored Markdown **29 times faster than
+league/commonmark** and **8 times faster than Parsedown**, and a short
+document 55 and 8 times faster. Extension 0.4.0, PHP 8.3 with OPcache and
+the tracing JIT on for every engine, median of the runs, same machine (4 vCPU
+cloud container), 2026-12-12:
 
-| Input | oxmark, GFM preset | oxmark, Comark defaults | league/commonmark 2.10, GFM | league/commonmark 2.10, CommonMark | Parsedown 1.7 |
+| Input | oxmark, GFM preset | oxmark, Comark defaults | league/commonmark 2.10, GFM | league/commonmark 2.10, CommonMark | Parsedown 1.8 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 232 READMEs, 964 KB | 7.8 ms | 11.2 ms | 250 ms | 223 ms | 40 ms |
-| Short document (143 bytes) ×1000 | 2.6 ms | 3.0 ms | 149 ms | 152 ms | 14.7 ms |
+| 214 READMEs, 899 KB | 9.7 ms | 11.8 ms | 285 ms | 253 ms | 75 ms |
+| Short document (143 bytes) ×1000 | 3.7 ms | 4.2 ms | 207 ms | 193 ms | 30 ms |
 
 The engines do different work: Comark defaults add components, attributes,
 heading ids and sanitization, and Parsedown follows neither CommonMark nor
 GFM, so its HTML differs on many documents. Neither PHP library highlights
 code or renders Mermaid; the extension does both natively.
 
-**Gains of the 2026-12-08 optimizations**, from the 0.2.0 extension on the
+**Gains of oxlight 0.2.0** (oxlight #33 to #37, with ferroni in place of
+Oniguruma), from the extension built on oxlight 0.1.3 to the same extension
+built on oxlight 0.2.0. The HTML is identical:
+
+| Input | oxlight 0.1.3 | oxlight 0.2.0 | Change |
+| --- | ---: | ---: | ---: |
+| Markdown with 228 KB of Rust code, highlighted (`oxmark_render`) | 152 ms | 50 ms | **×3.0** |
+| 214 READMEs, Comark defaults | 12.4 ms | 11.8 ms | noise (no code) |
+| Markdown with seven Mermaid diagrams | 9.4 ms | 9.4 ms | ±0% |
+
+The extension 0.4.0 still depends on oxlight 0.1, so this gain reaches a
+published build once the extension moves to oxlight 0.2.
+
+**Gains of the 2026-12-08 optimizations** (earlier host and READMEs, 964 KB), from the 0.2.0 extension on the
 cores before that day to `main` on the cores after it (oxmark #25, #27, #28,
 oxlight #23, #25, #26, oxmaid #73, and #10 here). The HTML is identical:
 
@@ -42,8 +55,7 @@ oxlight #23, #25, #26, oxmaid #73, and #10 here). The HTML is identical:
 
 Only #10 (the Markdown is hashed for Mermaid ids only when it may hold a
 diagram) is in the extension itself; the rest comes from oxmark, oxlight and
-oxmaid, and reaches a published build of the extension once those crates
-are released and the extension moves to them.
+oxmaid.
 
 ### Reproduce
 
@@ -54,7 +66,9 @@ files are those of oxmark's `scripts/stack_comparison` (see its
 oxmaid's `examples/diagrams/*.mmd`, each in a `mermaid` fence under its own
 heading. To build the "after" side against unreleased cores, add a
 `[patch.crates-io]` section to `Cargo.toml` pointing `oxmark`, `oxlight` and
-`oxmaid` at local checkouts.
+`oxmaid` at local checkouts. A patch only applies to a compatible version: the
+oxlight 0.2.0 column was built with a checkout of oxlight `73efe10`, the same
+code as 0.2.0 before its version bump.
 
 ```sh
 (cd benchmarks && composer install)
