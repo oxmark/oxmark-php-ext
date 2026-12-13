@@ -38,8 +38,8 @@ built on oxlight 0.2.0. The HTML is identical:
 | 214 READMEs, Comark defaults | 12.4 ms | 11.8 ms | noise (no code) |
 | Markdown with seven Mermaid diagrams | 9.4 ms | 9.4 ms | ±0% |
 
-The extension 0.4.0 still depends on oxlight 0.1, so this gain reaches a
-published build once the extension moves to oxlight 0.2.
+The extension 0.4.0 still depends on oxlight 0.1; this gain reaches
+published builds with the next release, which depends on oxlight 0.3.
 
 **Gains of the 2026-12-08 optimizations** (earlier host and READMEs, 964 KB), from the 0.2.0 extension on the
 cores before that day to `main` on the cores after it (oxmark #25, #27, #28,
@@ -81,7 +81,7 @@ benchmarks/compare.sh before.so after.so ext-hl code.md 5
 
 ## Options, frontmatter and headings
 
-`oxmark_render(string $markdown, ?array $options = null): array` returns `['html' => string, 'frontmatter' => ?string, 'headings' => list<array{level: int, id: ?string, text: string}>]`. `frontmatter` is the YAML frontmatter as JSON (decode it with `json_decode`), or `null`; `headings` lists the top-level headings for a table of contents. It renders the same HTML as `oxmark_to_html()`, except that code blocks are highlighted out of the box with the grammars embedded in the extension.
+`oxmark_render(string $markdown, ?array $options = null): array` returns `['html' => string, 'frontmatter' => ?string, 'headings' => list<array{level: int, id: ?string, text: string}>, 'css' => ?string]`. `frontmatter` is the YAML frontmatter as JSON (decode it with `json_decode`), or `null`; `headings` lists the top-level headings for a table of contents; `css` is the stylesheet of the `style-to-class` transformer, or `null` when it is off. It renders the same HTML as `oxmark_to_html()`, except that code blocks are highlighted out of the box with the grammars embedded in the extension.
 
 | Option | Values | Default |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ benchmarks/compare.sh before.so after.so ext-hl code.md 5
 | `id_prefix` | Prefix of the Mermaid SVG ids, 1 to 64 ASCII letters, digits, `-` or `_` | derived from the Markdown |
 | `highlight` | `bool`: highlight code blocks with the embedded grammars when no catalog is given | `true` |
 | `catalog`, `load_grammar`, `auto_detect` | Syntax highlighting from your own grammars, as for `oxmark_to_html()`; they replace the embedded ones | none |
-| `transformers` | `list<string>`: Shiki line transformers applied to highlighted code blocks, by their `@shikijs/transformers` name: `"notation-diff"`, `"notation-highlight"`, `"notation-focus"`, `"notation-error-level"`, `"meta-highlight"` (see below) | `[]` |
+| `transformers` | `list<string>`: Shiki line transformers applied to highlighted code blocks, by their `@shikijs/transformers` name, such as `"notation-diff"` (see below) | `[]` |
 
 Unknown options and wrong types throw `ValueError`. Only turn off `sanitize`, or turn on `dangerous_urls` or `raw_html: "allow"`, for trusted Markdown.
 
@@ -117,7 +117,26 @@ $html = oxmark_render($markdown, ['transformers' => [
 ]])['html'];
 ```
 
-The comments are removed and the lines get Shiki's classes (`line diff add`, `line highlighted`, `line focused`, `line highlighted error`...), and the `<pre>` gets `has-diff`, `has-highlighted` or `has-focused`. Style them as the [Shiki documentation](https://shiki.style/packages/transformers) shows. `meta-highlight` highlights the lines listed in the rest of the fence's info string, such as `lines={1,3}`; Comark's own `{1,3}` after the language works without it. Inline code is not transformed.
+The comments are removed and the lines get Shiki's classes (`line diff add`, `line highlighted`, `line focused`, `line highlighted error`...), and the `<pre>` gets `has-diff`, `has-highlighted` or `has-focused`. Style them as the [Shiki documentation](https://shiki.style/packages/transformers) shows. Inline code is not transformed. All 14 transformers of `@shikijs/transformers` are available, with or without the `@shikijs/transformers:` prefix:
+
+| Name | Effect |
+| --- | --- |
+| `notation-diff` | `[!code ++]`, `[!code --]` |
+| `notation-highlight` | `[!code highlight]`, `[!code hl:3]` |
+| `notation-highlight-word` | `[!code word:name]` wraps the word in `highlighted-word` |
+| `notation-focus` | `[!code focus]` |
+| `notation-error-level` | `[!code error]`, `[!code warning]`, `[!code info]` |
+| `meta-highlight` | lines listed in the info string, such as `lines={1,3}`; Comark's own `{1,3}` after the language works without it |
+| `meta-word-highlight` | words listed in the info string, such as `/name/` |
+| `render-whitespace` | `space` and `tab` spans for whitespace |
+| `render-indent-guides` | `indent` spans for indentation |
+| `render-line-number` | a `line-number` span at the start of each line |
+| `remove-comments` | removes comments |
+| `remove-line-break` | joins the lines |
+| `remove-notation-escape` | turns `[\!code` back into `[!code` |
+| `style-to-class` | `__shiki_` classes instead of inline styles, their CSS in the `css` entry of the result |
+
+`style-to-class` names each class after its style, so the names are stable. The highlighter remembers the classes for the life of the PHP process, so `css` holds the rules of every class made so far, a superset of what the page needs.
 
 ### Embedded grammars
 

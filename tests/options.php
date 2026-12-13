@@ -99,4 +99,14 @@ expectValueError(static fn () => oxmark_render('x', ['transformers' => 'notation
 expectValueError(static fn () => oxmark_render('x', ['transformers' => ['a' => 'notation-diff']]), 'must be a list');
 expectValueError(static fn () => oxmark_render('x', ['transformers' => [1]]), 'list of strings');
 expectValueError(static fn () => oxmark_render('x', ['transformers' => ['notation-diffs']]), 'Unknown transformer "notation-diffs"');
+check(oxmark_render($annotated)['css'] === null, 'no css without style-to-class');
+$words = "```ts\nconst a = 1 // [!code word:a]\nconst b = 2\n```\n";
+$html = oxmark_render($words, ['transformers' => ['notation-highlight-word', 'render-line-number']])['html'];
+check(str_contains($html, 'class="highlighted-word">a</span>'), "word highlight: {$html}");
+check(str_contains($html, '<span class="line-number">2</span>'), "line numbers: {$html}");
+$page = oxmark_render($words, ['transformers' => ['style-to-class']]);
+check(!str_contains($page['html'], 'style="'), "style-to-class removes styles: {$page['html']}");
+check(preg_match('/<span class="(__shiki_\w+)">const/', $page['html'], $m) === 1, "style-to-class classes: {$page['html']}");
+check(str_contains($page['css'], ".{$m[1]}{color:#D73A49;--shiki-dark:#F97583}"), "style-to-class css: {$page['css']}");
+check(oxmark_render('x', ['transformers' => ['style-to-class'], 'highlight' => false])['css'] === '', 'css without highlighter');
 echo "PASS transformers\n";
