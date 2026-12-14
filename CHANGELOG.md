@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/oxmark/oxmark-php-ext/compare/v0.5.0...v0.6.0) (2026-12-14)
+
+
+### Features
+
+* update to oxmark 0.6 with oxmaid 0.6 ([#23](https://github.com/oxmark/oxmark-php-ext/issues/23)) ([b931f4d](https://github.com/oxmark/oxmark-php-ext/commit/b931f4db0c28cd75c61c9dbf514e53b78bbd52c3))
+
 ## [0.5.0](https://github.com/oxmark/oxmark-php-ext/compare/v0.4.0...v0.5.0) (2026-12-14)
 
 
