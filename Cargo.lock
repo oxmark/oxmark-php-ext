@@ -433,6 +433,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "ferroni"
+version = "2.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "052c4bfb36aac0fe1f4bdbab276e14c9eca89067e598ecd0331a8684cbc21df6"
+dependencies = [
+ "aho-corasick",
+ "bitflags",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
+ "smallvec",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -787,11 +801,11 @@ dependencies = [
 
 [[package]]
 name = "oxlight"
-version = "0.1.3"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6275571d3802b2cdf2b85c13cc1c929222ce8189a837d326e1d668c9221fdd1"
+checksum = "eae2cadcb256b0453c91078cccc0ba1958b4ff0ef7b9ee8ae239c048d43c3ed2"
 dependencies = [
- "cc",
+ "ferroni",
  "miniz_oxide",
  "serde",
  "serde_json",
@@ -800,15 +814,15 @@ dependencies = [
 
 [[package]]
 name = "oxmaid"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d308c8eaabf921a7b4d1fbcc8e0e63e97eb336bc267527781bd928c92b4c707e"
+checksum = "ae75f4163fae2eec31023e85d4df15e95fd6206ffe143fb5d7d70de4ba254723"
 
 [[package]]
 name = "oxmark"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "050ace52417b8242b51360fb23eef68d3ad029f55ce16a39c8536393f4e2cf78"
+checksum = "d52a0466d36c90456121789a7b2425bd12305fa1e564f8aa70c8ff6136bc396f"
 dependencies = [
  "oxlight",
  "oxmaid",

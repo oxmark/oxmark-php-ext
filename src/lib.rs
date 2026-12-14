@@ -6,6 +6,7 @@ use ext_php_rs::boxed::ZBox;
 use ext_php_rs::prelude::*;
 use ext_php_rs::types::{ZendHashTable, Zval};
 use ext_php_rs::zend::ce::value_error;
+use oxmark::oxlight::{Highlighter, Transformer};
 use oxmark::oxmaid::RenderOptions;
 use oxmark::{Highlight, HtmlOptions, Mermaid};
 use sha2::{Digest, Sha256};
@@ -41,7 +42,9 @@ pub fn oxmark_to_html(
 
 /// Renders UTF-8 Markdown with options, and returns the HTML with the data a
 /// page needs around it: `['html' => string, 'frontmatter' => ?string (JSON),
-/// 'headings' => list<array{level: int, id: ?string, text: string}>]`.
+/// 'headings' => list<array{level: int, id: ?string, text: string}>,
+/// 'css' => ?string]`. `css` holds the rules of the `style-to-class`
+/// classes when that transformer is on.
 #[php_function]
 pub fn oxmark_render(
     markdown: BinarySlice<'_, u8>,
@@ -64,6 +67,7 @@ pub fn oxmark_render(
         headings.push(heading).map_err(error)?;
     }
     out.insert("headings", headings).map_err(error)?;
+    out.insert("css", rendered.css).map_err(error)?;
     Ok(out)
 }
 
@@ -75,6 +79,8 @@ struct Rendered {
     html: String,
     frontmatter: Option<String>,
     headings: Vec<(u8, Option<String>, String)>,
+    /// The CSS of the `style-to-class` classes, when that transformer is on.
+    css: Option<String>,
 }
 
 fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> {
@@ -137,7 +143,17 @@ fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> 
     };
     let mut output = String::with_capacity(markdown.len() + markdown.len() / 4);
     oxmark::render_html_to(&document, &html, &mut output);
+    let css = settings
+        .transformers
+        .contains(&Transformer::StyleToClass)
+        .then(|| {
+            highlighter
+                .as_deref()
+                .map(Highlighter::style_to_class_css)
+                .unwrap_or_default()
+        });
     Ok(Rendered {
+        css,
         html: output,
         frontmatter: document.frontmatter_json(),
         headings: document
