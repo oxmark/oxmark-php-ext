@@ -821,7 +821,7 @@ checksum = "0470b1307007fbf0d6ae79fa3318abbc36df23cb6c6e50c225750a3d207c8719"
 [[package]]
 name = "oxmark"
 version = "0.6.0"
-source = "git+https://github.com/oxmark/oxmark?branch=d9beuD%2Ffor-each-code#627a9708ff597173d387d1e2f03f25272ac1347e"
+source = "git+https://github.com/oxmark/oxmark?rev=fa61b9252832407066bc41c9f5cfb02c7cafa626#fa61b9252832407066bc41c9f5cfb02c7cafa626"
 dependencies = [
  "oxlight",
  "oxmaid",
