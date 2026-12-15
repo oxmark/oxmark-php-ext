@@ -2,29 +2,77 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 
 use ext_php_rs::prelude::{PhpException, PhpResult, ZendCallable};
+use ext_php_rs::types::ZendHashTable;
 use oxmark::ast::Document;
 use oxmark::oxlight::{Highlighter, Language};
 use sha2::{Digest, Sha256};
 
-use crate::catalog::{Catalog, Detector};
+use crate::catalog::{Catalog, DetectionRules, Detector, Written};
+use crate::options::MermaidMode;
 use crate::{argument_error, required_languages};
 
 type SharedHighlighter = Arc<RwLock<Highlighter>>;
 
-static CATALOGS: LazyLock<Mutex<HashMap<Catalog, SharedHighlighter>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// A grammar catalog with what the process built from it.
+pub(crate) struct Prepared {
+    written: Written,
+    catalog: Catalog,
+    rules: DetectionRules,
+    detector: Option<Arc<Detector>>,
+    highlighter: SharedHighlighter,
+}
 
-fn highlighter_for(catalog: &Catalog) -> PhpResult<SharedHighlighter> {
-    let mut catalogs = CATALOGS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(highlighter) = catalogs.get(catalog) {
-        return Ok(Arc::clone(highlighter));
+/// The catalogs seen last, most recent last. Bounded, so that a process fed
+/// many different catalogs (one per tenant, one per page) does not keep
+/// every highlighter and its compiled grammars forever.
+static PREPARED: LazyLock<Mutex<Vec<Arc<Prepared>>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+const MAX_PREPARED: usize = 16;
+
+/// The prepared form of a PHP catalog. A catalog seen recently is recognized
+/// in place, without parsing it again; that parse costs far more than a short
+/// render once the catalog holds all of Shiki's grammars.
+pub(crate) fn prepare(input: &ZendHashTable, auto_detect: bool) -> PhpResult<Arc<Prepared>> {
+    {
+        let mut prepared = PREPARED.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(index) = prepared
+            .iter()
+            .rposition(|entry| entry.written.matches(input, auto_detect))
+        {
+            let entry = prepared.remove(index);
+            prepared.push(Arc::clone(&entry));
+            return Ok(entry);
+        }
     }
 
-    let mut highlighter = Highlighter::new();
-    load_themes(&mut highlighter).map_err(|error| PhpException::from_message(error.to_string()))?;
-    let highlighter = Arc::new(RwLock::new(highlighter));
-    catalogs.insert(catalog.clone(), Arc::clone(&highlighter));
-    Ok(highlighter)
+    let (catalog, rules, written) = Catalog::from_php(input, auto_detect)?;
+    let mut prepared = PREPARED.lock().unwrap_or_else(PoisonError::into_inner);
+    // Equivalent catalogs written differently share grammars and detectors.
+    let highlighter = match prepared.iter().find(|entry| entry.catalog == catalog) {
+        Some(entry) => Arc::clone(&entry.highlighter),
+        None => {
+            let mut highlighter = Highlighter::new();
+            load_themes(&mut highlighter)
+                .map_err(|error| PhpException::from_message(error.to_string()))?;
+            Arc::new(RwLock::new(highlighter))
+        }
+    };
+    let detector = match prepared.iter().find(|entry| entry.rules == rules) {
+        Some(entry) => entry.detector.clone(),
+        None if rules.is_empty() => None,
+        None => Some(Arc::new(Detector::new(&rules)?)),
+    };
+    let entry = Arc::new(Prepared {
+        written,
+        catalog,
+        rules,
+        detector,
+        highlighter,
+    });
+    if prepared.len() == MAX_PREPARED {
+        prepared.remove(0);
+    }
+    prepared.push(Arc::clone(&entry));
+    Ok(entry)
 }
 
 /// Shiki's grammars (tm-grammars 1.31.0), embedded and parsed on first use.
@@ -122,27 +170,35 @@ fn load_pending(
 
 pub(crate) fn for_document(
     document: &mut Document<'_>,
-    catalog: &Catalog,
+    prepared: &Prepared,
     loader: &ZendCallable<'_>,
-    detector: Option<&Detector>,
-    svg_mermaid: bool,
+    mermaid_mode: MermaidMode,
 ) -> PhpResult<SharedHighlighter> {
-    let cache = highlighter_for(catalog)?;
+    let catalog = &prepared.catalog;
+    let cache = &prepared.highlighter;
     let mut required = Vec::new();
     required_languages::collect(
         document,
         |name, mermaid| {
-            if let Some(name) = catalog.resolve(name) {
-                // A Mermaid fence only reaches highlighting when SVG parsing fails.
-                if !required.contains(&name)
-                    && (!svg_mermaid
-                        || mermaid.is_none_or(|source| oxmark::oxmaid::parse(source).is_err()))
-                {
+            // A Mermaid fence is never highlighted as a component, and only
+            // when SVG parsing fails as an SVG.
+            let highlighted = match (mermaid, mermaid_mode) {
+                (None, _) | (Some(_), MermaidMode::Off) => true,
+                (Some(_), MermaidMode::Component) => false,
+                (Some(source), MermaidMode::Svg) => oxmark::oxmaid::parse(source).is_err(),
+            };
+            if let Some(name) = catalog.resolve(name).filter(|_| highlighted) {
+                if !required.contains(&name) {
                     required.push(name);
                 }
             }
         },
-        |code| detector.and_then(|detector| detector.detect(code)),
+        |code| {
+            prepared
+                .detector
+                .as_deref()
+                .and_then(|detector| detector.detect(code))
+        },
     );
 
     let loaded = {
@@ -151,7 +207,7 @@ pub(crate) fn for_document(
             .iter()
             .all(|name| highlighter.language(name).is_some())
         {
-            return Ok(Arc::clone(&cache));
+            return Ok(Arc::clone(cache));
         }
         highlighter.loaded_languages().into_iter().collect()
     };
@@ -182,5 +238,5 @@ pub(crate) fn for_document(
             highlighter.load_language(language);
         }
     }
-    Ok(cache)
+    Ok(Arc::clone(cache))
 }

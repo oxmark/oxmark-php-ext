@@ -38,9 +38,6 @@ built on oxlight 0.2.0. The HTML is identical:
 | 214 READMEs, Comark defaults | 12.4 ms | 11.8 ms | noise (no code) |
 | Markdown with seven Mermaid diagrams | 9.4 ms | 9.4 ms | ±0% |
 
-The extension 0.4.0 still depends on oxlight 0.1; this gain reaches
-published builds with the next release, which depends on oxlight 0.3.
-
 **Gains of the 2026-12-08 optimizations** (earlier host and READMEs, 964 KB), from the 0.2.0 extension on the
 cores before that day to `main` on the cores after it (oxmark #25, #27, #28,
 oxlight #23, #25, #26, oxmaid #73, and #10 here). The HTML is identical:
@@ -190,7 +187,7 @@ $html = oxmark_to_html($markdown, $catalog, static function (string $name): stri
 });
 ```
 
-The loader receives a canonical name and returns one Shiki registration object as UTF-8 JSON. The extension calls it only for grammars used by the document and their missing dependencies. Equivalent catalogs reuse loaded registrations within a PHP process. Unknown languages render as code blocks. The names `text`, `txt`, `plain`, and `plaintext` are reserved for plain text. The extension verifies each asset against its digest and reports a `ValueError` for invalid catalog entries or missing dependencies. Exceptions from the loader propagate to the caller.
+The loader receives a canonical name and returns one Shiki registration object as UTF-8 JSON. The extension calls it only for grammars used by the document and their missing dependencies. Equivalent catalogs reuse loaded registrations within a PHP process. The extension remembers the last 16 catalogs it was given, so passing the same catalog again costs a quick comparison instead of a full parse. Unknown languages render as code blocks. The names `text`, `txt`, `plain`, and `plaintext` are reserved for plain text. The extension verifies each asset against its digest and reports a `ValueError` for invalid catalog entries or missing dependencies. Exceptions from the loader propagate to the caller.
 
 ## Auto-detect unlabeled fences
 
