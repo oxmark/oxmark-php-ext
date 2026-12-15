@@ -821,8 +821,6 @@ checksum = "0470b1307007fbf0d6ae79fa3318abbc36df23cb6c6e50c225750a3d207c8719"
 [[package]]
 name = "oxmark"
 version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a544b95820ab2256edb9934fe1c7de6894b045462ff0c6bc3f79cd4c87ec043f"
 dependencies = [
  "oxlight",
  "oxmaid",

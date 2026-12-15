@@ -5,7 +5,6 @@ use ext_php_rs::types::{ArrayKey, ZendHashTable, Zval};
 use regex::RegexSet;
 
 use crate::argument_error;
-use crate::required_languages::is_info_separator;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Catalog {
@@ -135,7 +134,7 @@ impl Catalog {
             let mut detect = None;
             if auto_detect {
                 if let Some(value) = fields.get("detect") {
-                    if name.starts_with("mermaid") || name.contains(is_info_separator) {
+                    if name.starts_with("mermaid") || info_language(&name) != name {
                         return Err(argument_error(format!(
                             "Grammar {name:?} cannot be inferred as a fence language"
                         )));
@@ -246,4 +245,15 @@ fn parse_digest(hex: &str) -> Option<[u8; 32]> {
         *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()?;
     }
     Some(digest)
+}
+
+/// The language of a code block's info string, as oxmark reads it: the
+/// first word, which ends at a space or at the start of a filename,
+/// highlights or attributes.
+pub(crate) fn info_language(info: &str) -> &str {
+    let info = info.trim_start();
+    let end = info
+        .find(|c: char| c.is_whitespace() || "[{}\"'<>`".contains(c))
+        .unwrap_or(info.len());
+    &info[..end]
 }
