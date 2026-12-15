@@ -1,30 +1,84 @@
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::collections::BTreeMap;
 
 use ext_php_rs::prelude::PhpResult;
-use ext_php_rs::types::{ArrayKey, ZendHashTable};
+use ext_php_rs::types::{ArrayKey, ZendHashTable, Zval};
 use regex::RegexSet;
 
 use crate::argument_error;
 use crate::required_languages::is_info_separator;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Catalog {
     entries: BTreeMap<String, Grammar>,
     aliases: BTreeMap<String, String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Grammar {
     pub(crate) digest: [u8; 32],
     pub(crate) aliases: Vec<String>,
     pub(crate) dependencies: Vec<String>,
 }
 
-type DetectionRules = BTreeMap<String, String>;
+pub(crate) type DetectionRules = BTreeMap<String, String>;
 
-static DETECTORS: LazyLock<Mutex<HashMap<DetectionRules, Arc<Detector>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// A PHP catalog as written: the fields that [`Catalog::from_php`] reads, so
+/// that the next call recognizes the same array without parsing it again.
+pub(crate) struct Written {
+    auto_detect: bool,
+    entries: Vec<WrittenEntry>,
+}
+
+struct WrittenEntry {
+    name: String,
+    sha256: String,
+    /// `None` when the field is absent (or not read, without auto-detection).
+    detect: Option<String>,
+    aliases: Option<Vec<String>>,
+    dependencies: Option<Vec<String>>,
+}
+
+impl Written {
+    /// Whether `input` holds what this catalog held when it was parsed. It
+    /// reads the PHP array in place and allocates nothing. Entry order does
+    /// not matter, as in [`Catalog`]; list order does, as in the input.
+    pub(crate) fn matches(&self, input: &ZendHashTable, auto_detect: bool) -> bool {
+        // Same count and every (distinct) name found: same set of keys.
+        self.auto_detect == auto_detect
+            && input.len() == self.entries.len()
+            && self.entries.iter().all(|entry| {
+                input
+                    .get(entry.name.as_str())
+                    .and_then(Zval::array)
+                    .is_some_and(|fields| entry.matches(fields, auto_detect))
+            })
+    }
+}
+
+impl WrittenEntry {
+    fn matches(&self, fields: &ZendHashTable, auto_detect: bool) -> bool {
+        fields.get("sha256").and_then(Zval::str) == Some(self.sha256.as_str())
+            && (!auto_detect
+                || fields.get("detect").map(Zval::str) == self.detect.as_deref().map(Some))
+            && list_matches(fields.get("aliases"), self.aliases.as_deref())
+            && list_matches(fields.get("dependencies"), self.dependencies.as_deref())
+    }
+}
+
+fn list_matches(value: Option<&Zval>, written: Option<&[String]>) -> bool {
+    match (value, written) {
+        (None, None) => true,
+        // Same count and keys 0 to n - 1 all found: a list. Index lookups
+        // are much cheaper than the hash table iterator.
+        (Some(value), Some(written)) => value.array().is_some_and(|list| {
+            list.len() == written.len()
+                && written.iter().enumerate().all(|(index, name)| {
+                    list.get(index as i64).and_then(Zval::str) == Some(name.as_str())
+                })
+        }),
+        _ => false,
+    }
+}
 
 pub(crate) struct Detector {
     languages: Vec<String>,
@@ -32,22 +86,12 @@ pub(crate) struct Detector {
 }
 
 impl Detector {
-    pub(crate) fn for_rules(rules: DetectionRules) -> PhpResult<Option<Arc<Self>>> {
-        if rules.is_empty() {
-            return Ok(None);
-        }
-        let mut detectors = DETECTORS.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(detector) = detectors.get(&rules) {
-            return Ok(Some(Arc::clone(detector)));
-        }
-
-        let detector = Arc::new(Self {
+    pub(crate) fn new(rules: &DetectionRules) -> PhpResult<Self> {
+        Ok(Self {
             patterns: RegexSet::new(rules.values())
                 .map_err(|error| argument_error(format!("Invalid detection regex: {error}")))?,
             languages: rules.keys().cloned().collect(),
-        });
-        detectors.insert(rules, Arc::clone(&detector));
-        Ok(Some(detector))
+        })
     }
 
     pub(crate) fn detect(&self, code: &str) -> Option<&str> {
@@ -62,9 +106,13 @@ impl Catalog {
     pub(crate) fn from_php(
         input: &ZendHashTable,
         auto_detect: bool,
-    ) -> PhpResult<(Self, DetectionRules)> {
+    ) -> PhpResult<(Self, DetectionRules, Written)> {
         let mut entries = BTreeMap::new();
         let mut rules = DetectionRules::new();
+        let mut written = Written {
+            auto_detect,
+            entries: Vec::with_capacity(input.len()),
+        };
         for (key, value) in input.iter() {
             if key.is_long() {
                 return Err(argument_error(
@@ -79,11 +127,12 @@ impl Catalog {
             let fields = value.array().ok_or_else(|| {
                 argument_error(format!("Catalog entry {name:?} must be an array"))
             })?;
-            let hash = fields
+            let (sha256, hash) = fields
                 .get("sha256")
                 .and_then(|value| value.str())
-                .and_then(parse_digest)
+                .and_then(|hex| Some((hex, parse_digest(hex)?)))
                 .ok_or_else(|| argument_error(format!("Invalid sha256 for grammar {name:?}")))?;
+            let mut detect = None;
             if auto_detect {
                 if let Some(value) = fields.get("detect") {
                     if name.starts_with("mermaid") || name.contains(is_info_separator) {
@@ -100,9 +149,12 @@ impl Catalog {
                             ))
                         })?;
                     rules.insert(name.clone(), pattern.to_owned());
+                    detect = Some(pattern.to_owned());
                 }
             }
-            let mut aliases = string_list(fields, &name, "aliases")?;
+            let written_aliases = string_list(fields, &name, "aliases")?;
+            let written_dependencies = string_list(fields, &name, "dependencies")?;
+            let mut aliases = written_aliases.clone().unwrap_or_default();
             aliases.sort_unstable();
             aliases.dedup();
             aliases.retain(|alias| alias != &name);
@@ -111,9 +163,16 @@ impl Catalog {
                 Grammar {
                     digest: hash,
                     aliases,
-                    dependencies: string_list(fields, &name, "dependencies")?,
+                    dependencies: written_dependencies.clone().unwrap_or_default(),
                 },
             );
+            written.entries.push(WrittenEntry {
+                name,
+                sha256: sha256.to_owned(),
+                detect,
+                aliases: written_aliases,
+                dependencies: written_dependencies,
+            });
         }
 
         let mut aliases = BTreeMap::new();
@@ -132,7 +191,7 @@ impl Catalog {
             }
         }
 
-        Ok((Self { entries, aliases }, rules))
+        Ok((Self { entries, aliases }, rules, written))
     }
 
     pub(crate) fn resolve(&self, name: &str) -> Option<&str> {
@@ -155,9 +214,10 @@ fn valid_name(name: &str) -> bool {
     !name.is_empty() && !name.chars().any(|ch| ch.is_whitespace() || ch.is_control())
 }
 
-fn string_list(input: &ZendHashTable, name: &str, field: &str) -> PhpResult<Vec<String>> {
+/// A list of names, as written, or `None` when the field is absent.
+fn string_list(input: &ZendHashTable, name: &str, field: &str) -> PhpResult<Option<Vec<String>>> {
     let Some(value) = input.get(field) else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let invalid = || argument_error(format!("Grammar {name:?} {field} must be a list of names"));
     let list = value.array().ok_or_else(invalid)?;
@@ -173,7 +233,8 @@ fn string_list(input: &ZendHashTable, name: &str, field: &str) -> PhpResult<Vec<
                 .map(str::to_owned)
                 .ok_or_else(invalid)
         })
-        .collect()
+        .collect::<PhpResult<_>>()
+        .map(Some)
 }
 
 fn parse_digest(hex: &str) -> Option<[u8; 32]> {

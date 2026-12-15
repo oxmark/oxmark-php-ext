@@ -139,6 +139,31 @@ if (oxmark_to_html($htmlMarkdown, $catalog, $unexpectedLoader) !== $html) {
 }
 echo "PASS lazy catalog highlighting\n";
 
+// A catalog seen before is recognized without parsing it again, but a
+// changed one never reuses what was built from the old one.
+$changedDigest = $catalog;
+$changedDigest['typescript']['sha256'] = hash('sha256', 'changed');
+expectValueError(
+    static fn () => oxmark_to_html($typescriptMarkdown, $changedDigest, $loadFixture),
+    'a changed grammar digest',
+);
+$changedAliases = $catalog;
+$changedAliases['typescript']['aliases'][] = 'cts';
+$loaded = [];
+$cts = oxmark_to_html(str_replace('```ts', '```cts', $typescriptMarkdown), $changedAliases, $loadFixture);
+expectContains($cts, '<span style="color:#D73A49;--shiki-dark:#F97583">const</span>');
+expectLoads($loaded, ['typescript']);
+// The process keeps a bounded number of catalogs.
+for ($i = 0; $i < 20; $i++) {
+    $other = $catalog;
+    $other['rust']['aliases'] = ["rs{$i}"];
+    oxmark_to_html('Plain Markdown.', $other, $unexpectedLoader);
+}
+$loaded = [];
+oxmark_to_html($typescriptMarkdown, $catalog, $loadFixture);
+expectLoads($loaded, ['typescript']);
+echo "PASS catalog cache\n";
+
 $synthetic = [
     'catalog-root' => '{"name":"catalog-root","scopeName":"source.catalogroot","patterns":[{"include":"source.catalogmiddle"}]}',
     'catalog-middle' => '{"name":"catalog-middle","scopeName":"source.catalogmiddle","embeddedLangs":["catalog-leaf"],"patterns":[{"include":"source.catalogleaf"}]}',
@@ -226,6 +251,14 @@ $malformedDiagram = "```mermaid\nwake\n```";
 $highlightedFallback = oxmark_to_html($malformedDiagram, $mermaidCatalog, static fn (string $id): string => $mermaidGrammar);
 expectContains($highlightedFallback, $wake);
 expectContains(oxmark_to_html($malformedDiagram, $mermaidCatalog, $unexpectedLoader), $wake);
+// A Mermaid component is never highlighted, so its grammar is not loaded.
+$componentCatalog = ['mermaid' => $mermaidCatalog['mermaid'] + ['aliases' => ['mmd']]];
+$component = oxmark_render($malformedDiagram, [
+    'mermaid' => 'component',
+    'catalog' => $componentCatalog,
+    'load_grammar' => $unexpectedLoader,
+]);
+expectContains($component['html'], '<mermaid ');
 echo "PASS catalog isolation and retry\n";
 
 if (!str_contains(oxmark_to_html('# Null arguments', null, null, false), '<h1')) {

@@ -90,14 +90,12 @@ fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> 
         (Some(input), Some(loader)) => {
             let loader = ZendCallable::new(loader)
                 .map_err(|_| argument_error("load_grammar must be callable"))?;
-            let (catalog, rules) = catalog::Catalog::from_php(input, settings.auto_detect)?;
-            let detector = catalog::Detector::for_rules(rules)?;
+            let prepared = highlighter::prepare(input, settings.auto_detect)?;
             Some(highlighter::for_document(
                 &mut document,
-                &catalog,
+                &prepared,
                 &loader,
-                detector.as_deref(),
-                svg_mermaid,
+                settings.mermaid,
             )?)
         }
         (None, None) if !settings.auto_detect => settings
