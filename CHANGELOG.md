@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/oxmark/oxmark-php-ext/compare/v0.6.0...v0.6.1) (2026-12-17)
+
+
+### Performance Improvements
+
+* recognize a known grammar catalog without parsing it again ([#25](https://github.com/oxmark/oxmark-php-ext/issues/25)) ([ca69be6](https://github.com/oxmark/oxmark-php-ext/commit/ca69be627b7ca6ce406c3577005bea2501764e15))
+
 ## [0.6.0](https://github.com/oxmark/oxmark-php-ext/compare/v0.5.0...v0.6.0) (2026-12-14)
 
 
