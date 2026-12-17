@@ -164,6 +164,17 @@ oxmark_to_html($typescriptMarkdown, $catalog, $loadFixture);
 expectLoads($loaded, ['typescript']);
 echo "PASS catalog cache\n";
 
+// Without sanitizing, a script component is rendered, and so is its code.
+$freshCatalog = $catalog;
+$freshCatalog['typescript']['aliases'][] = 'unsanitized';
+$unsanitized = oxmark_render("::script\n```ts\nconst a = 1\n```\n::\n", [
+    'sanitize' => false,
+    'catalog' => $freshCatalog,
+    'load_grammar' => $loadFixture,
+]);
+expectContains($unsanitized['html'], '<span style="color:#D73A49;--shiki-dark:#F97583">const</span>');
+echo "PASS unsanitized code\n";
+
 $synthetic = [
     'catalog-root' => '{"name":"catalog-root","scopeName":"source.catalogroot","patterns":[{"include":"source.catalogmiddle"}]}',
     'catalog-middle' => '{"name":"catalog-middle","scopeName":"source.catalogmiddle","embeddedLangs":["catalog-leaf"],"patterns":[{"include":"source.catalogleaf"}]}',

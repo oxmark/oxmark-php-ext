@@ -7,9 +7,10 @@ use oxmark::ast::Document;
 use oxmark::oxlight::{Highlighter, Language};
 use sha2::{Digest, Sha256};
 
-use crate::catalog::{Catalog, DetectionRules, Detector, Written};
-use crate::options::MermaidMode;
-use crate::{argument_error, required_languages};
+use oxmark::{CodeRef, HtmlOptions};
+
+use crate::argument_error;
+use crate::catalog::{info_language, Catalog, DetectionRules, Detector, Written};
 
 type SharedHighlighter = Arc<RwLock<Highlighter>>;
 
@@ -172,34 +173,28 @@ pub(crate) fn for_document(
     document: &mut Document<'_>,
     prepared: &Prepared,
     loader: &ZendCallable<'_>,
-    mermaid_mode: MermaidMode,
+    options: &HtmlOptions<'_>,
 ) -> PhpResult<SharedHighlighter> {
     let catalog = &prepared.catalog;
     let cache = &prepared.highlighter;
     let mut required = Vec::new();
-    required_languages::collect(
-        document,
-        |name, mermaid| {
-            // A Mermaid fence is never highlighted as a component, and only
-            // when SVG parsing fails as an SVG.
-            let highlighted = match (mermaid, mermaid_mode) {
-                (None, _) | (Some(_), MermaidMode::Off) => true,
-                (Some(_), MermaidMode::Component) => false,
-                (Some(source), MermaidMode::Svg) => oxmark::oxmaid::parse(source).is_err(),
-            };
-            if let Some(name) = catalog.resolve(name).filter(|_| highlighted) {
-                if !required.contains(&name) {
-                    required.push(name);
+    oxmark::for_each_code(document, options, |mut code| {
+        if let (CodeRef::Block(block), Some(detector)) = (&mut code, prepared.detector.as_deref()) {
+            if block.fenced && info_language(&block.info).is_empty() {
+                let source = block.literal.strip_suffix('\n').unwrap_or(&block.literal);
+                if !source.trim().is_empty() {
+                    if let Some(detected) = detector.detect(source) {
+                        block.info = format!("{detected} {}", block.info).into();
+                    }
                 }
             }
-        },
-        |code| {
-            prepared
-                .detector
-                .as_deref()
-                .and_then(|detector| detector.detect(code))
-        },
-    );
+        }
+        if let Some(name) = code.language().and_then(|name| catalog.resolve(name)) {
+            if !required.contains(&name) {
+                required.push(name);
+            }
+        }
+    });
 
     let loaded = {
         let highlighter = cache.read().unwrap_or_else(PoisonError::into_inner);

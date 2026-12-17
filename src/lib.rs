@@ -14,7 +14,6 @@ use sha2::{Digest, Sha256};
 mod catalog;
 mod highlighter;
 mod options;
-mod required_languages;
 
 use options::{MermaidMode, RenderSettings};
 
@@ -86,6 +85,29 @@ struct Rendered {
 fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> {
     let mut document = oxmark::parse_with(markdown, &settings.parse);
     let svg_mermaid = settings.mermaid == MermaidMode::Svg;
+    let svg = RenderOptions {
+        id_prefix: match &settings.id_prefix {
+            Some(prefix) => prefix.clone(),
+            None if svg_mermaid && may_have_mermaid(markdown) => id_prefix(markdown),
+            // No diagram can be rendered, so the prefix is never used.
+            None => String::new(),
+        },
+        ..RenderOptions::default()
+    };
+    let mut html = HtmlOptions {
+        style: settings.style,
+        raw_html: settings.raw_html,
+        sanitize: settings.sanitize,
+        dangerous_urls: settings.dangerous_urls,
+        tagfilter: settings.tagfilter,
+        unwrap: settings.unwrap,
+        highlight: None,
+        mermaid: match settings.mermaid {
+            MermaidMode::Svg => Mermaid::Svg(&svg),
+            MermaidMode::Component => Mermaid::COMPONENT,
+            MermaidMode::Off => Mermaid::Off,
+        },
+    };
     let cache = match (settings.catalog, settings.load_grammar) {
         (Some(input), Some(loader)) => {
             let loader = ZendCallable::new(loader)
@@ -95,7 +117,7 @@ fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> 
                 &mut document,
                 &prepared,
                 &loader,
-                settings.mermaid,
+                &html,
             )?)
         }
         (None, None) if !settings.auto_detect => settings
@@ -111,34 +133,11 @@ fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> 
     let highlighter = cache
         .as_ref()
         .map(|cache| cache.read().unwrap_or_else(PoisonError::into_inner));
-
-    let svg = RenderOptions {
-        id_prefix: match &settings.id_prefix {
-            Some(prefix) => prefix.clone(),
-            None if svg_mermaid && may_have_mermaid(markdown) => id_prefix(markdown),
-            // No diagram can be rendered, so the prefix is never used.
-            None => String::new(),
-        },
-        ..RenderOptions::default()
-    };
-    let html = HtmlOptions {
-        style: settings.style,
-        raw_html: settings.raw_html,
-        sanitize: settings.sanitize,
-        dangerous_urls: settings.dangerous_urls,
-        tagfilter: settings.tagfilter,
-        unwrap: settings.unwrap,
-        highlight: highlighter.as_deref().map(|highlighter| {
-            Highlight::new(highlighter)
-                .themes("github-light", "github-dark")
-                .transformers(&settings.transformers)
-        }),
-        mermaid: match settings.mermaid {
-            MermaidMode::Svg => Mermaid::Svg(&svg),
-            MermaidMode::Component => Mermaid::COMPONENT,
-            MermaidMode::Off => Mermaid::Off,
-        },
-    };
+    html.highlight = highlighter.as_deref().map(|highlighter| {
+        Highlight::new(highlighter)
+            .themes("github-light", "github-dark")
+            .transformers(&settings.transformers)
+    });
     let mut output = String::with_capacity(markdown.len() + markdown.len() / 4);
     oxmark::render_html_to(&document, &html, &mut output);
     let css = settings
