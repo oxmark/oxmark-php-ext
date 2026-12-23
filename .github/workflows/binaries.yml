@@ -5,7 +5,7 @@ name: Binaries
 # (composer.json lists both download methods). Called by release-please.yml
 # for each new release; run it by hand to rebuild the binaries of an older
 # tag with the current build scripts (the extension's sources still come
-# from the tag).
+# from the tag). Pull requests that change the build run it without the upload.
 
 on:
   workflow_call:
@@ -19,21 +19,30 @@ on:
         description: Release tag to build and upload the binaries of (vX.Y.Z)
         type: string
         required: true
+  pull_request:
+    paths:
+      - .github/workflows/binaries.yml
+      - .github/scripts/build-binary.sh
+      - config.m4
+      - Makefile.frag
 
 permissions:
   contents: write
 
+env:
+  TAG: ${{ inputs.tag || 'v0.0.0' }}
+
 jobs:
   linux:
-    name: Linux ${{ matrix.arch }} ${{ matrix.distro }} PHP ${{ matrix.php }} ${{ matrix.variant }}
+    name: Linux ${{ matrix.arch }} ${{ matrix.libc }} PHP ${{ matrix.php }} ${{ matrix.variant }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:
         arch: [x86_64, arm64]
-        # Debian 12 (glibc 2.36) and Alpine (musl): the oldest libc the
-        # official images ship, so the glibc binary loads on newer systems.
-        distro: [bookworm, alpine]
+        # The glibc binary is built on AlmaLinux 8 (glibc 2.28): it loads on
+        # that version and every newer one, not on older ones.
+        libc: [glibc, musl]
         php: ["8.4", "8.5"]
         variant: [cli, zts]
     steps:
@@ -46,17 +55,30 @@ jobs:
           git checkout FETCH_HEAD -- config.m4 .github/scripts
       # JavaScript actions cannot run in Alpine containers on arm64, so the
       # build runs in a plain `docker run`.
-      - name: Build
+      - name: Build (musl)
+        if: matrix.libc == 'musl'
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
-            "php:${{ matrix.php }}-${{ matrix.variant }}-${{ matrix.distro }}" \
+            "php:${{ matrix.php }}-${{ matrix.variant }}-alpine" \
             sh .github/scripts/build-binary.sh "$TAG"
-        env:
-          TAG: ${{ inputs.tag }}
+      # The official image provides the PHP source tarball, then checks that
+      # its own PHP loads the result.
+      - name: Build (glibc)
+        if: matrix.libc == 'glibc'
+        run: |
+          image="php:${{ matrix.php }}-${{ matrix.variant }}-bookworm"
+          container=$(docker create "$image")
+          docker cp "$container:/usr/src/php.tar.xz" "$RUNNER_TEMP/php.tar.xz"
+          docker rm "$container"
+          docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP/php.tar.xz:/php.tar.xz:ro" -w /src \
+            -e ZTS="${{ matrix.variant == 'zts' && '1' || '' }}" almalinux:8 \
+            sh .github/scripts/build-binary.sh "$TAG" /php.tar.xz
+          docker run --rm -v "$PWD/modules:/modules:ro" "$image" \
+            php -n -d extension=/modules/oxmark.so --ri oxmark
       - name: Upload
+        if: inputs.tag
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
         run: gh release upload "$TAG" dist/*.zip --clobber
 
   macos:
@@ -85,10 +107,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build
         run: sh .github/scripts/build-binary.sh "$TAG"
-        env:
-          TAG: ${{ inputs.tag }}
       - name: Upload
+        if: inputs.tag
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
         run: gh release upload "$TAG" dist/*.zip --clobber
