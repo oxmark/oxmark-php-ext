@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.3](https://github.com/oxmark/oxmark-php-ext/compare/v0.6.2...v0.6.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* support glibc 2.28 and later in the Linux binaries ([#30](https://github.com/oxmark/oxmark-php-ext/issues/30)) ([9462fff](https://github.com/oxmark/oxmark-php-ext/commit/9462fffe8649e6610062f2cd2947abc2c55a70b6))
+
 ## [0.6.2](https://github.com/oxmark/oxmark-php-ext/compare/v0.6.1...v0.6.2) (2026-12-22)
 
 
