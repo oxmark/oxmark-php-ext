@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.4](https://github.com/oxmark/oxmark-php-ext/compare/v0.6.3...v0.6.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* bound grammar memory and support PHP 8.6 in the release binaries ([#33](https://github.com/oxmark/oxmark-php-ext/issues/33)) ([af1c9e3](https://github.com/oxmark/oxmark-php-ext/commit/af1c9e35289e7fe5719280de645a041461354648))
+
 ## [0.6.3](https://github.com/oxmark/oxmark-php-ext/compare/v0.6.2...v0.6.3) (2026-12-23)
 
 
