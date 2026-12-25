@@ -34,7 +34,7 @@ env:
 
 jobs:
   linux:
-    name: Linux ${{ matrix.arch }} ${{ matrix.libc }} PHP ${{ matrix.php }} ${{ matrix.variant }}
+    name: Linux ${{ matrix.arch }} ${{ matrix.libc }} PHP ${{ matrix.php }} ${{ matrix.ts }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
@@ -44,7 +44,11 @@ jobs:
         # that version and every newer one, not on older ones.
         libc: [glibc, musl]
         php: ["8.4", "8.5", "8.6"]
-        variant: [cli, zts]
+        ts: [nts, zts]
+    env:
+      # The `cli` images are thread-safe since PHP 8.6, which has `nts` images
+      # instead; PHP 8.4 and 8.5 have no `nts` images.
+      VARIANT: ${{ matrix.ts == 'zts' && 'zts' || contains(fromJSON('["8.4", "8.5"]'), matrix.php) && 'cli' || 'nts' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,22 +63,24 @@ jobs:
         if: matrix.libc == 'musl'
         run: |
           docker run --rm -v "$PWD:/src" -w /src \
-            "php:${{ matrix.php }}-${{ matrix.variant }}-alpine" \
+            "php:${{ matrix.php }}-$VARIANT-alpine" \
             sh .github/scripts/build-binary.sh "$TAG"
       # The official image provides the PHP source tarball, then checks that
       # its own PHP loads the result.
       - name: Build (glibc)
         if: matrix.libc == 'glibc'
         run: |
-          image="php:${{ matrix.php }}-${{ matrix.variant }}-bookworm"
+          image="php:${{ matrix.php }}-$VARIANT-bookworm"
           container=$(docker create "$image")
           docker cp "$container:/usr/src/php.tar.xz" "$RUNNER_TEMP/php.tar.xz"
           docker rm "$container"
           docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP/php.tar.xz:/php.tar.xz:ro" -w /src \
-            -e ZTS="${{ matrix.variant == 'zts' && '1' || '' }}" almalinux:8 \
+            -e ZTS="${{ matrix.ts == 'zts' && '1' || '' }}" almalinux:8 \
             sh .github/scripts/build-binary.sh "$TAG" /php.tar.xz
           docker run --rm -v "$PWD/modules:/modules:ro" "$image" \
             php -n -d extension=/modules/oxmark.so --ri oxmark
+      - name: Check that the binary has the expected thread safety
+        run: ls dist/*-${{ matrix.ts }}.zip
       - name: Upload
         if: inputs.tag
         env:
