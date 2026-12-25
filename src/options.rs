@@ -35,38 +35,23 @@ pub(crate) struct RenderSettings<'a> {
     pub(crate) transformers: Vec<Transformer>,
 }
 
-const SYNTAX_KEYS: [&str; 12] = [
-    "tables",
-    "strikethrough",
-    "tasklists",
-    "autolinks",
-    "heading_ids",
-    "nested_heading_ids",
-    "footnotes",
-    "components",
-    "attributes",
-    "frontmatter",
-    "alerts",
-    "html",
-];
+type SyntaxFlag = fn(&mut Options) -> &mut bool;
 
-fn flag<'o>(parse: &'o mut Options, key: &str) -> Option<&'o mut bool> {
-    Some(match key {
-        "tables" => &mut parse.tables,
-        "strikethrough" => &mut parse.strikethrough,
-        "tasklists" => &mut parse.tasklists,
-        "autolinks" => &mut parse.autolinks,
-        "heading_ids" => &mut parse.heading_ids,
-        "nested_heading_ids" => &mut parse.nested_heading_ids,
-        "footnotes" => &mut parse.footnotes,
-        "components" => &mut parse.components,
-        "attributes" => &mut parse.attributes,
-        "frontmatter" => &mut parse.frontmatter,
-        "alerts" => &mut parse.alerts,
-        "html" => &mut parse.html,
-        _ => return None,
-    })
-}
+/// The options that turn one syntax extension on or off.
+const SYNTAX: [(&str, SyntaxFlag); 12] = [
+    ("tables", |parse| &mut parse.tables),
+    ("strikethrough", |parse| &mut parse.strikethrough),
+    ("tasklists", |parse| &mut parse.tasklists),
+    ("autolinks", |parse| &mut parse.autolinks),
+    ("heading_ids", |parse| &mut parse.heading_ids),
+    ("nested_heading_ids", |parse| &mut parse.nested_heading_ids),
+    ("footnotes", |parse| &mut parse.footnotes),
+    ("components", |parse| &mut parse.components),
+    ("attributes", |parse| &mut parse.attributes),
+    ("frontmatter", |parse| &mut parse.frontmatter),
+    ("alerts", |parse| &mut parse.alerts),
+    ("html", |parse| &mut parse.html),
+];
 
 fn boolean(key: &str, value: &Zval) -> PhpResult<bool> {
     value
@@ -161,8 +146,8 @@ impl<'a> RenderSettings<'a> {
             let key = String::try_from(key)
                 .map_err(|_| argument_error("Option names must be strings"))?;
             let key = key.as_str();
-            if let Some(slot) = flag(&mut s.parse, key) {
-                *slot = boolean(key, value)?;
+            if let Some((_, flag)) = SYNTAX.iter().find(|(name, _)| *name == key) {
+                *flag(&mut s.parse) = boolean(key, value)?;
                 continue;
             }
             match key {
@@ -242,7 +227,7 @@ impl<'a> RenderSettings<'a> {
                         "Unknown option {other:?}; the options are preset, {}, style, raw_html, \
                          sanitize, dangerous_urls, tagfilter, unwrap, mermaid, id_prefix, \
                          highlight, transformers, catalog, load_grammar and auto_detect",
-                        SYNTAX_KEYS.join(", ")
+                        SYNTAX.map(|(name, _)| name).join(", ")
                     )))
                 }
             }

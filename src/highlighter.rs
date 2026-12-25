@@ -80,19 +80,60 @@ pub(crate) fn prepare(input: &ZendHashTable, auto_detect: bool) -> PhpResult<Arc
 /// Regenerate with Oxlight's `scripts/fixtures/bundle-grammars.mjs`.
 static BUNDLED: &[u8] = include_bytes!("../assets/grammars/shiki-grammars.bin");
 
-static BUNDLED_HIGHLIGHTER: LazyLock<Result<SharedHighlighter, String>> = LazyLock::new(|| {
-    let mut highlighter =
-        Highlighter::with_bundled_grammars(BUNDLED).map_err(|error| error.to_string())?;
-    load_themes(&mut highlighter).map_err(|error| error.to_string())?;
-    Ok(Arc::new(RwLock::new(highlighter)))
-});
+static BUNDLED_HIGHLIGHTER: Mutex<Option<SharedHighlighter>> = Mutex::new(None);
 
 /// The highlighter of the embedded grammars, shared by the whole process.
 pub(crate) fn bundled() -> PhpResult<SharedHighlighter> {
+    let mut bundled = BUNDLED_HIGHLIGHTER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if let Some(highlighter) = bundled.as_ref() {
+        return Ok(Arc::clone(highlighter));
+    }
+    let mut highlighter = Highlighter::with_bundled_grammars(BUNDLED)
+        .map_err(|error| PhpException::from_message(error.to_string()))?;
+    load_themes(&mut highlighter).map_err(|error| PhpException::from_message(error.to_string()))?;
+    let highlighter = Arc::new(RwLock::new(highlighter));
+    *bundled = Some(Arc::clone(&highlighter));
+    Ok(highlighter)
+}
+
+/// Compiled grammars weigh up to several MB each, outside PHP's
+/// `memory_limit`. The most that one language loads with its dependencies is
+/// 25 (Twig), so ordinary pages stay well below this limit.
+const MAX_LOADED_LANGUAGES: usize = 64;
+
+/// Ends the use of a highlighter by one render. Past
+/// [`MAX_LOADED_LANGUAGES`], the process forgets it and the next render
+/// starts a new one, so that documents naming many languages cannot fill the
+/// memory of a long-lived PHP worker.
+pub(crate) fn release(highlighter: SharedHighlighter) {
+    let loaded = highlighter
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .loaded_languages()
+        .len();
+    if loaded <= MAX_LOADED_LANGUAGES {
+        return;
+    }
     BUNDLED_HIGHLIGHTER
-        .as_ref()
-        .map(Arc::clone)
-        .map_err(|error| PhpException::from_message(error.clone()))
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take_if(|bundled| Arc::ptr_eq(bundled, &highlighter));
+    PREPARED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .retain(|entry| !Arc::ptr_eq(&entry.highlighter, &highlighter));
+    drop(highlighter);
+    // glibc keeps freed memory for later allocations; hand it back.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> std::ffi::c_int;
+        }
+        // SAFETY: a thread-safe glibc function without preconditions.
+        unsafe { malloc_trim(0) };
+    }
 }
 
 fn load_themes(highlighter: &mut Highlighter) -> oxmark::oxlight::Result<()> {

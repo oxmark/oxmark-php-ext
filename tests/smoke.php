@@ -2,39 +2,7 @@
 
 declare(strict_types=1);
 
-function expectContains(string $html, string $expected): void
-{
-    if (!str_contains($html, $expected)) {
-        throw new RuntimeException("Expected HTML to contain {$expected}\nActual HTML:\n{$html}");
-    }
-}
-
-function expectNotContains(string $html, string $unexpected): void
-{
-    if (str_contains($html, $unexpected)) {
-        throw new RuntimeException("Unexpected HTML fragment {$unexpected}\nActual HTML:\n{$html}");
-    }
-}
-
-function expectLoads(array $actual, array $expected): void
-{
-    sort($actual);
-    sort($expected);
-    if ($actual !== $expected) {
-        throw new RuntimeException('Expected loader calls [' . implode(', ', $expected)
-            . '] but received [' . implode(', ', $actual) . ']');
-    }
-}
-
-function expectValueError(callable $render, string $description): void
-{
-    try {
-        $render();
-    } catch (ValueError) {
-        return;
-    }
-    throw new RuntimeException("Expected ValueError for {$description}");
-}
+require __DIR__ . '/helpers.php';
 
 $comark = oxmark_to_html(<<<'MARKDOWN'
 ::alert{type="info"}
@@ -163,6 +131,27 @@ $loaded = [];
 oxmark_to_html($typescriptMarkdown, $catalog, $loadFixture);
 expectLoads($loaded, ['typescript']);
 echo "PASS catalog cache\n";
+
+// Past 64 loaded grammars, the process forgets them after the render.
+$many = [];
+for ($i = 0; $i < 65; $i++) {
+    $many["many-{$i}"] = '{"name":"many-' . $i . '","scopeName":"source.many' . $i . '","patterns":[]}';
+}
+$manyCatalog = array_map(static fn (string $json): array => ['sha256' => hash('sha256', $json)], $many);
+$loadMany = static function (string $id) use ($many, &$loaded): string {
+    $loaded[] = $id;
+    return $many[$id];
+};
+$fences = array_map(static fn (string $id): string => "```{$id}\nx\n```\n", array_keys($many));
+$loaded = [];
+oxmark_to_html(implode("\n", array_slice($fences, 0, 64)), $manyCatalog, $loadMany);
+oxmark_to_html($fences[0], $manyCatalog, $unexpectedLoader);
+oxmark_to_html($fences[64], $manyCatalog, $loadMany);
+expectLoads($loaded, array_keys($many));
+$loaded = [];
+oxmark_to_html($fences[0], $manyCatalog, $loadMany);
+expectLoads($loaded, ['many-0']);
+echo "PASS grammar limit\n";
 
 // Without sanitizing, a script component is rendered, and so is its code.
 $freshCatalog = $catalog;
