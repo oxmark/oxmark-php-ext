@@ -110,3 +110,18 @@ check(preg_match('/<span class="(__shiki_\w+)">const/', $page['html'], $m) === 1
 check(str_contains($page['css'], ".{$m[1]}{color:#D73A49;--shiki-dark:#F97583}"), "style-to-class css: {$page['css']}");
 check(oxmark_render('x', ['transformers' => ['style-to-class'], 'highlight' => false])['css'] === '', 'css without highlighter');
 echo "PASS transformers\n";
+
+// Past 64 loaded grammars, the process starts a new highlighter: the classes
+// that `style-to-class` made before are gone with the old one.
+$styleToClass = ['transformers' => ['style-to-class']];
+check(oxmark_render('x', $styleToClass)['css'] !== '', 'classes are kept between renders');
+$languages = explode(' ', 'abap ada apache apex apl applescript ara asm awk ballerina bat berry bicep bsl c cadence '
+    . 'clarity clojure cmake cobol codeql coq css csv cue cypher d dart dax desktop diff docker dotenv elixir elm erlang '
+    . 'fennel fish fluent gdscript gherkin gleam gnuplot go graphql groovy hcl hjson hlsl hy imba ini java javascript json '
+    . 'json5 jsonnet kotlin kusto lean less log logo lua make matlab mojo move narrat nextflow nix nushell ocaml pascal '
+    . 'powershell prisma prolog proto pug puppet python qml r rust sas scala scheme solidity sql swift toml v vala verilog '
+    . 'vhdl wasm wgsl xml yaml zig');
+$html = oxmark_render(implode("\n", array_map(static fn (string $l): string => "```{$l}\nx\n```\n", $languages)))['html'];
+check(substr_count($html, 'class="shiki') > 64, 'more than 64 embedded grammars');
+check(oxmark_render('x', $styleToClass)['css'] === '', 'a new highlighter past 64 grammars');
+echo "PASS grammar limit\n";

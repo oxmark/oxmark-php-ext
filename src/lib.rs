@@ -149,6 +149,11 @@ fn render(markdown: &str, settings: &RenderSettings<'_>) -> PhpResult<Rendered> 
                 .map(Highlighter::style_to_class_css)
                 .unwrap_or_default()
         });
+    drop(highlighter);
+    // Only highlighted code, which carries this class, loads grammars.
+    if let Some(cache) = cache.filter(|_| output.contains("shiki")) {
+        highlighter::release(cache);
+    }
     Ok(Rendered {
         css,
         html: output,

@@ -164,6 +164,27 @@ oxmark_to_html($typescriptMarkdown, $catalog, $loadFixture);
 expectLoads($loaded, ['typescript']);
 echo "PASS catalog cache\n";
 
+// Past 64 loaded grammars, the process forgets them after the render.
+$many = [];
+for ($i = 0; $i < 65; $i++) {
+    $many["many-{$i}"] = '{"name":"many-' . $i . '","scopeName":"source.many' . $i . '","patterns":[]}';
+}
+$manyCatalog = array_map(static fn (string $json): array => ['sha256' => hash('sha256', $json)], $many);
+$loadMany = static function (string $id) use ($many, &$loaded): string {
+    $loaded[] = $id;
+    return $many[$id];
+};
+$fences = array_map(static fn (string $id): string => "```{$id}\nx\n```\n", array_keys($many));
+$loaded = [];
+oxmark_to_html(implode("\n", array_slice($fences, 0, 64)), $manyCatalog, $loadMany);
+oxmark_to_html($fences[0], $manyCatalog, $unexpectedLoader);
+oxmark_to_html($fences[64], $manyCatalog, $loadMany);
+expectLoads($loaded, array_keys($many));
+$loaded = [];
+oxmark_to_html($fences[0], $manyCatalog, $loadMany);
+expectLoads($loaded, ['many-0']);
+echo "PASS grammar limit\n";
+
 // Without sanitizing, a script component is rendered, and so is its code.
 $freshCatalog = $catalog;
 $freshCatalog['typescript']['aliases'][] = 'unsanitized';
