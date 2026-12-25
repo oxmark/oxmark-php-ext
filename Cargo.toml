@@ -14,3 +14,6 @@ oxmark = { version = "0.8", features = ["highlight", "mermaid"] }
 oxlight = { version = "0.3.3", features = ["bundled-grammars"] }
 regex = "1"
 sha2 = "0.11"
+
+[profile.release]
+strip = true
