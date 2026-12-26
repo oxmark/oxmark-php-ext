@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 [dependencies]
 ext-php-rs = { version = "0.16.5", default-features = false, features = ["runtime"] }
 oxmark = { version = "0.8", features = ["highlight", "mermaid"] }
-oxlight = { version = "0.3.3", features = ["bundled-grammars"] }
+oxlight = { version = "0.3.4", features = ["bundled-grammars"] }
 regex = "1"
 sha2 = "0.11"
 
