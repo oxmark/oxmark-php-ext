@@ -3,9 +3,9 @@
     "description": "Native PHP extension for Comark Markdown, syntax highlighting, and Mermaid SVG.",
     "type": "php-ext",
     "license": "Apache-2.0",
-    "homepage": "https://oxmark.cigalis.fr/php/extension",
+    "homepage": "https://oxmark.org/php/extension",
     "support": {
-        "docs": "https://oxmark.cigalis.fr/php/extension",
+        "docs": "https://oxmark.org/php/extension",
         "issues": "https://github.com/oxmark/oxmark-php-ext/issues",
         "source": "https://github.com/oxmark/oxmark-php-ext"
     },
