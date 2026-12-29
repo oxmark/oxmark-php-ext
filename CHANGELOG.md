@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.5](https://github.com/oxmark/oxmark-php-ext/compare/v0.6.4...v0.6.5) (2026-12-29)
+
+
+### Bug Fixes
+
+* **deps:** require oxmaid 0.7.1 and oxlight 0.3.4 ([#35](https://github.com/oxmark/oxmark-php-ext/issues/35)) ([c638c3f](https://github.com/oxmark/oxmark-php-ext/commit/c638c3fa8af314ade3556a19cd4d53405d8039c4))
+* **deps:** require oxmark 0.8.1 ([#38](https://github.com/oxmark/oxmark-php-ext/issues/38)) ([c3585cd](https://github.com/oxmark/oxmark-php-ext/commit/c3585cd49df5c62130566822a060d137e6ab6e4b))
+
 ## [0.6.4](https://github.com/oxmark/oxmark-php-ext/compare/v0.6.3...v0.6.4) (2026-12-25)
 
 
