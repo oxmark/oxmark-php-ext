@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/oxmark/oxmark-php-ext/compare/v0.6.5...v0.7.0) (2026-12-29)
+
+
+### Features
+
+* **mermaid:** draw diagrams like Mermaid 13 ([#39](https://github.com/oxmark/oxmark-php-ext/issues/39)) ([5313a56](https://github.com/oxmark/oxmark-php-ext/commit/5313a5607aaf348ec8a14e9776590075bbe3ede5))
+
 ## [0.6.5](https://github.com/oxmark/oxmark-php-ext/compare/v0.6.4...v0.6.5) (2026-12-29)
 
 
