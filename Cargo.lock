@@ -814,15 +814,15 @@ dependencies = [
 
 [[package]]
 name = "oxmaid"
-version = "0.7.1"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dcf318e0a5494a72727269ef0837f7c94676f1ab61debcb58d0fbbc1211aa9b5"
+checksum = "84f0c7a0fd484f14e0fce8f62a053be6805ff41d21b52674358f7424246a507a"
 
 [[package]]
 name = "oxmark"
-version = "0.8.1"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edfaea08ae726fbd4ac794e924166cf852b2f14c95c66d3184f397ba7539868f"
+checksum = "ae39ac94500573dbab54fb431c10d055c27a6b15d9903d1fda74cb3f4a878872"
 dependencies = [
  "oxlight",
  "oxmaid",
